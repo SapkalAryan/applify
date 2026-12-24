@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import AuthGuard from "./components/AuthGuard";
+import { apiFetch, setToken } from "../lib/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export default function Home() {
+function HomeInner() {
+  const router = useRouter();
   const [url, setUrl] = useState("");
   const [rawText, setRawText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,16 +21,14 @@ export default function Home() {
     setError("");
     setResult(null);
     try {
-      const res = await fetch(`${API_URL}/events`, {
+      const res = await apiFetch<any>("/events", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           url: url.trim(),
           raw_text: rawText.trim() || null,
         }),
       });
-      if (!res.ok) throw new Error(await res.text());
-      setResult(await res.json());
+      setResult(res);
     } catch (e: any) {
       setError(e.message || "failed");
     } finally {
@@ -34,9 +36,22 @@ export default function Home() {
     }
   }
 
+  function logout() {
+    setToken(null);
+    router.replace("/login");
+  }
+
   return (
     <main className="min-h-screen bg-white text-black p-8 max-w-3xl mx-auto flex flex-col gap-4">
-      <h1 className="text-3xl font-bold text-black">Applify</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold text-black">Applify</h1>
+        <button
+          className="border border-gray-400 px-3 py-1 rounded text-sm"
+          onClick={logout}
+        >
+          Log out
+        </button>
+      </div>
 
       <input
         type="url"
@@ -49,7 +64,7 @@ export default function Home() {
       <textarea
         rows={5}
         className="border border-gray-400 p-2 rounded text-black bg-white placeholder-gray-500"
-        placeholder="Optional: paste WhatsApp / message / page text here if the link alone is gated or incomplete"
+        placeholder="Optional: paste WhatsApp / message / page text here"
         value={rawText}
         onChange={(e) => setRawText(e.target.value)}
       />
@@ -75,5 +90,13 @@ export default function Home() {
         </pre>
       )}
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <AuthGuard>
+      <HomeInner />
+    </AuthGuard>
   );
 }
