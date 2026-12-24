@@ -19,6 +19,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
 
     vault_pin_salt: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    apin_verifier: Mapped[str | None] = mapped_column(String(255), nullable=True)
     vault_recovery_key_hash: Mapped[str | None] = mapped_column(
         String(255), nullable=True
     )

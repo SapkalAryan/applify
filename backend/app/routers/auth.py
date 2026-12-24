@@ -26,6 +26,9 @@ class SignupRequest(BaseModel):
     name: str
     email: EmailStr
     password: str
+    vault_pin_salt: str
+    apin_verifier: str
+    vault_recovery_key_hash: str
 
 
 class LoginRequest(BaseModel):
@@ -71,6 +74,9 @@ async def signup(body: SignupRequest, session: AsyncSession = Depends(get_sessio
         name=body.name.strip(),
         email=email,
         password_hash=hash_password(body.password),
+        vault_pin_salt=body.vault_pin_salt,
+        apin_verifier=body.apin_verifier,
+        vault_recovery_key_hash=body.vault_recovery_key_hash,
     )
     session.add(user)
     await session.commit()
