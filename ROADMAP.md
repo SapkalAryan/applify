@@ -9,12 +9,12 @@
 - M0.2 Neon Postgres connected, `/health` working
 - M0.3 `.env`, VAPID keys, platform fixes locked
 
-## Phase 1 — Universal Intake & Extraction (IN PROGRESS)
+## Phase 1 — Universal Intake & Extraction (DONE)
 - M1.1 `Event` table + `POST /events`, `GET /events`, `GET /events/{id}` (done)
 - M1.2 Crawler: Crawl4AI + Playwright + subpage filtering (done)
 - M1.3 Universal extractor: free-form brief + workflow + dates (done)
 - M1.4 Frontend test page for URL + raw text (done)
-- M1.5 Prompt hardening: null-when-unknown, grounding, event_type enum (pending)
+- M1.5 Prompt hardening: null-when-unknown, grounding, event_type enum (done)
 
 ## Phase 2 — Auth, Users, Account Creation
 - M2.1 User table, Argon2/bcrypt hashing, signup/login, session tokens
