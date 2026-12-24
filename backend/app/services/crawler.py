@@ -46,12 +46,16 @@ def filter_subpage_links(main_url: str, links: list[dict]) -> list[str]:
         seen.add(clean)
 
         lower = clean.lower()
+        # Exclude generic category/listing pages on big job boards
+        if lower.rstrip("/").endswith(("/job", "/jobs", "/internship", "/internships")):
+            continue
+
         score = sum(1 for kw in SUBPAGE_KEYWORDS if kw in lower)
         if score > 0:
             scored.append((score, href))
 
     scored.sort(reverse=True)
-    return [href for _, href in scored[:4]]
+    return [href for _, href in scored[:3]]
 
 
 async def crawl_event_site(url: str, max_subpages: int = 3) -> list[dict[str, str]]:

@@ -65,30 +65,45 @@ __CONTENT__
 """
 
 
+import asyncio
+
+
 async def extract_event_info(pages: list[dict[str, str]]) -> dict[str, Any]:
     content_parts = []
     for page in pages:
-        content_parts.append(f"### URL: {page['url']}\n\n{page['markdown'][:15000]}")
-    combined = "\n\n---\n\n".join(content_parts)[:50000]
+        content_parts.append(f"### URL: {page['url']}\n\n{page['markdown'][:12000]}")
+    combined = "\n\n---\n\n".join(content_parts)[:40000]
 
     prompt = EXTRACTION_PROMPT.replace("__CONTENT__", combined)
 
     client = _get_client()
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.0,
-        ),
-    )
 
-    data = _parse_json(response.text or "")
+    last_exc: Exception | None = None
+    response = None
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.0,
+                ),
+            )
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                await asyncio.sleep(2 * (attempt + 1))
+            else:
+                raise RuntimeError(
+                    "Gemini temporarily unavailable (503/high demand). Please retry."
+                ) from last_exc
 
+    data = _parse_json(response.text if response else "")
     dates = data.pop("dates", [])
     workflow = data.pop("workflow", {})
 
-    # Normalize event_type to allowed set
     allowed_types = {"internship", "hackathon", "job", "course", "scholarship", "other"}
     event_type = str(data.get("event_type") or "").lower().strip()
     if event_type not in allowed_types:

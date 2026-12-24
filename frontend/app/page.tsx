@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AuthGuard from "./components/AuthGuard";
 import { apiFetch, setToken } from "../lib/api";
@@ -14,6 +14,21 @@ function HomeInner() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState("");
+  const [events, setEvents] = useState<any[]>([]);
+  const [eventsError, setEventsError] = useState("");
+
+  async function loadEvents() {
+    try {
+      const list = await apiFetch<any[]>("/events");
+      setEvents(list);
+    } catch (e: any) {
+      setEventsError(e.message || "failed to load events");
+    }
+  }
+
+  useEffect(() => {
+    loadEvents();
+  }, []);
 
   async function submit() {
     if (!url.trim() && !rawText.trim()) return;
@@ -29,6 +44,9 @@ function HomeInner() {
         }),
       });
       setResult(res);
+      setUrl("");
+      setRawText("");
+      await loadEvents();
     } catch (e: any) {
       setError(e.message || "failed");
     } finally {
@@ -38,7 +56,12 @@ function HomeInner() {
 
   function logout() {
     setToken(null);
-    router.replace("/login");
+    setResult(null);
+    setEvents([]);
+    setError("");
+    setUrl("");
+    setRawText("");
+    window.location.href = "/login";
   }
 
   return (
@@ -70,7 +93,7 @@ function HomeInner() {
       />
 
       <textarea
-        rows={5}
+        rows={4}
         className="border border-gray-400 p-2 rounded text-black bg-white placeholder-gray-500"
         placeholder="Optional: paste WhatsApp / message / page text here"
         value={rawText}
@@ -97,6 +120,26 @@ function HomeInner() {
           {JSON.stringify(result, null, 2)}
         </pre>
       )}
+
+      <section className="mt-6 border-t pt-4">
+        <h2 className="text-lg font-semibold mb-2">
+          Your events ({events.length})
+        </h2>
+        {eventsError && <p className="text-red-600 text-sm">{eventsError}</p>}
+        <ul className="flex flex-col gap-2">
+          {events.map((ev) => (
+            <li
+              key={ev.id}
+              className="border border-gray-300 p-3 rounded text-sm"
+            >
+              <div className="font-semibold">{ev.name}</div>
+              <div className="text-xs text-gray-600">
+                {ev.type} · {ev.status}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }

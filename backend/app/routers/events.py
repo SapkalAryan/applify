@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models.event import Event
+from app.models.user import User
+from app.routers.auth import get_current_user
 from app.services.crawler import crawl_event_site
 from app.services.extractor import extract_event_info
 from app.utils.url_utils import is_valid_url, normalize_url
@@ -13,13 +15,14 @@ router = APIRouter(prefix="/events", tags=["events"])
 
 
 class CreateEventRequest(BaseModel):
-    url: str
+    url: str = ""
     raw_text: str | None = None
 
 
 @router.post("")
 async def create_event(
     body: CreateEventRequest,
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     pages: list[dict[str, str]] = []
@@ -30,7 +33,6 @@ async def create_event(
         source_label = body.url.strip() if body.url else "pasted-text"
         pages.append({"url": source_label, "markdown": raw})
 
-        # If a URL is also present inside raw_text and not yet crawled, try crawling it
         if body.url and is_valid_url(normalize_url(body.url)):
             try:
                 crawled = await crawl_event_site(normalize_url(body.url))
@@ -50,7 +52,10 @@ async def create_event(
     if not pages or not any(p.get("markdown", "").strip() for p in pages):
         raise HTTPException(status_code=422, detail="Could not fetch page content")
 
-    extracted = await extract_event_info(pages)
+    try:
+        extracted = await extract_event_info(pages)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
     name = (
         extracted["brief_json"].get("event_name")
@@ -63,6 +68,7 @@ async def create_event(
         event_type = "other"
 
     event = Event(
+        user_id=user.id,
         name=str(name)[:255],
         type=str(event_type)[:50],
         status="todo",
@@ -89,8 +95,13 @@ async def create_event(
 
 
 @router.get("")
-async def list_events(session: AsyncSession = Depends(get_session)):
-    result = await session.execute(select(Event).order_by(Event.created_at.desc()))
+async def list_events(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Event).where(Event.user_id == user.id).order_by(Event.created_at.desc())
+    )
     events = result.scalars().all()
     return [
         {
@@ -106,8 +117,15 @@ async def list_events(session: AsyncSession = Depends(get_session)):
 
 
 @router.get("/{event_id}")
-async def get_event(event_id: str, session: AsyncSession = Depends(get_session)):
-    event = await session.get(Event, event_id)
+async def get_event(
+    event_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Event).where(Event.id == event_id, Event.user_id == user.id)
+    )
+    event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
     return {
