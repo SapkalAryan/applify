@@ -37,20 +37,28 @@ def _parse_json(text: str) -> dict[str, Any]:
     return data
 
 
-EXTRACTION_PROMPT = """You are an information extraction engine for an application manager called Applify.
+EXTRACTION_PROMPT = """You are a strict, grounded information extraction engine for Applify.
 
-You will receive content from an event page, internship listing, hackathon, job post, or raw text message (including WhatsApp/social media messages with links).
-Extract everything useful into a single JSON object.
+You receive content from event pages, internship/job listings, hackathons, or raw text messages (including WhatsApp/social posts).
+Extract ONLY what is explicitly present or directly stated in the provided content.
 
-Requirements:
-1. Return ONLY valid JSON. No explanations, no markdown fences.
-2. The JSON is completely free-form. Decide the keys yourself based on what this event actually contains.
-3. Include all important details: event/internship/job name, company/organizer, role, stipend/salary, dates, deadlines, eligibility, registration steps, required materials, platform, contact, prizes, rounds, location, responsibilities, etc.
-4. For any date or time, use ISO 8601 format when possible.
-5. Also include a key called "dates" which is an array of objects, each containing "label", "datetime" (YYYY-MM-DDTHH:MM:SSZ), and "kind" (deadline, start, end, or round).
-6. Also include a key called "workflow" which is a free-form JSON describing the expected application and participation steps.
-7. Do not invent details that are not present or clearly implied. Use null if a field is unknown.
-8. Set "event_name" to the proper title (for jobs/internships use "<Role> at <Company>") and "event_type" to one of: internship, hackathon, job, course, scholarship, other.
+STRICT RULES:
+1. Return ONLY valid JSON. No markdown fences, no commentary.
+2. Never invent, assume, or guess values. If a detail is not in the content, set it to null.
+3. Do not copy placeholder text from buttons/menus/navigation/footer (e.g. "Get started", "Apply Now", "Login", "Privacy Policy").
+4. Determine "event_type" strictly from context. Allowed values: "internship", "hackathon", "job", "course", "scholarship", "other". Never return the string "None"; if unknown, use "other".
+5. "event_name" must be the actual title. For jobs/internships use "<Role> at <Company>" when both are present. If only one is present, use that. If neither, use the page title. Never use the URL as event_name.
+6. The JSON is free-form for event details — decide appropriate keys based on what this event actually contains, but do not create empty/null-only filler keys except the required top-level keys below.
+7. All dates/times must be ISO 8601 (YYYY-MM-DDTHH:MM:SSZ) when explicitly present with a date. If only a date is given, use T00:00:00Z.
+8. Required top-level keys that must always exist:
+   - "event_name" (string or null)
+   - "event_type" (one of the allowed values, default "other")
+   - "organizer" (string or null)
+   - "description" (string or null, max 3 sentences, based only on content)
+   - "dates" (array of objects: {"label": string, "datetime": ISO string, "kind": "deadline"|"start"|"end"|"round"} — empty array if none)
+   - "workflow" (free-form JSON object describing the expected application/participation steps based only on content; empty object if none)
+9. Additional domain keys are allowed when actually present in the content (e.g. stipend, eligibility, prizes, team_size, location, required_materials, contact, platform, registration_fee, responsibilities).
+10. If the input is only a short message or raw text without dates, do not fabricate dates; leave "dates": [].
 
 Here is the content:
 __CONTENT__
@@ -71,7 +79,7 @@ async def extract_event_info(pages: list[dict[str, str]]) -> dict[str, Any]:
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
-            temperature=0.1,
+            temperature=0.0,
         ),
     )
 
@@ -79,6 +87,12 @@ async def extract_event_info(pages: list[dict[str, str]]) -> dict[str, Any]:
 
     dates = data.pop("dates", [])
     workflow = data.pop("workflow", {})
+
+    # Normalize event_type to allowed set
+    allowed_types = {"internship", "hackathon", "job", "course", "scholarship", "other"}
+    event_type = str(data.get("event_type") or "").lower().strip()
+    if event_type not in allowed_types:
+        data["event_type"] = "other"
 
     return {
         "brief_json": data,

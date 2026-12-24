@@ -59,6 +59,8 @@ async def create_event(
         or source_label
     )
     event_type = extracted["brief_json"].get("event_type") or "other"
+    if str(event_type).lower() in ("none", "null", ""):
+        event_type = "other"
 
     event = Event(
         name=str(name)[:255],
