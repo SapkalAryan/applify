@@ -1,0 +1,10 @@
+{
+  "name": "Applify",
+  "short_name": "Applify",
+  "description": "AI-based personal application manager",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0f",
+  "theme_color": "#0b0b0f",
+  "icons": []
+}
