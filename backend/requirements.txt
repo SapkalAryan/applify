@@ -8,3 +8,5 @@ python-dotenv
 crawl4ai
 google-genai
 playwright
+passlib[bcrypt]
+email-validator

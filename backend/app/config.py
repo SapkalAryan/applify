@@ -13,5 +13,8 @@ class Settings(BaseSettings):
     r2_bucket_name: str = "applify-images"
     r2_endpoint: str = ""
 
+    session_ttl_days: int = 30
+    email_from: str = "noreply@applify.local"
+
 
 settings = Settings()
