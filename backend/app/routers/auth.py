@@ -5,12 +5,16 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_session
 from app.models.user import AuthToken, User
+from app.services.email_service import send_otp_email
 from app.utils.security import (
+    generate_otp,
     generate_token,
     hash_password,
     hash_token,
+    otp_expiry,
     token_expiry,
     verify_password,
 )
@@ -27,6 +31,15 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class RequestCodeBody(BaseModel):
+    purpose: str  # "password_reset" | "pin_reset"
+
+
+class VerifyCodeBody(BaseModel):
+    purpose: str
+    code: str
 
 
 async def _issue_session(session: AsyncSession, user_id: str) -> str:
@@ -50,7 +63,9 @@ async def signup(body: SignupRequest, session: AsyncSession = Depends(get_sessio
         raise HTTPException(status_code=409, detail="Email already registered")
 
     if len(body.password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+        raise HTTPException(
+            status_code=400, detail="Password must be at least 8 characters"
+        )
 
     user = User(
         name=body.name.strip(),
@@ -62,7 +77,10 @@ async def signup(body: SignupRequest, session: AsyncSession = Depends(get_sessio
     await session.refresh(user)
 
     token = await _issue_session(session, user.id)
-    return {"token": token, "user": {"id": user.id, "name": user.name, "email": user.email}}
+    return {
+        "token": token,
+        "user": {"id": user.id, "name": user.name, "email": user.email},
+    }
 
 
 @router.post("/login")
@@ -74,7 +92,10 @@ async def login(body: LoginRequest, session: AsyncSession = Depends(get_session)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     token = await _issue_session(session, user.id)
-    return {"token": token, "user": {"id": user.id, "name": user.name, "email": user.email}}
+    return {
+        "token": token,
+        "user": {"id": user.id, "name": user.name, "email": user.email},
+    }
 
 
 async def get_current_user(
@@ -106,3 +127,64 @@ async def get_current_user(
 @router.get("/me")
 async def me(user: User = Depends(get_current_user)):
     return {"id": user.id, "name": user.name, "email": user.email}
+
+
+ALLOWED_PURPOSES = {"password_reset", "pin_reset"}
+
+
+@router.post("/2fa/request")
+async def request_2fa_code(
+    body: RequestCodeBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    if body.purpose not in ALLOWED_PURPOSES:
+        raise HTTPException(status_code=400, detail="Invalid purpose")
+
+    code = generate_otp()
+    record = AuthToken(
+        user_id=user.id,
+        token_hash=hash_token(code),
+        type=f"email_2fa:{body.purpose}",
+        expires_at=otp_expiry(),
+    )
+    session.add(record)
+    await session.commit()
+
+    sent = await send_otp_email(user.email, code, body.purpose)
+
+    response = {"sent": sent, "mode": settings.email_mode}
+    if settings.email_mode != "smtp":
+        # dev mode: return the code so it can be tested without an SMTP server
+        response["dev_code"] = code
+    return response
+
+
+@router.post("/2fa/verify")
+async def verify_2fa_code(
+    body: VerifyCodeBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    if body.purpose not in ALLOWED_PURPOSES:
+        raise HTTPException(status_code=400, detail="Invalid purpose")
+
+    code_hash = hash_token(body.code.strip())
+    result = await session.execute(
+        select(AuthToken).where(
+            AuthToken.user_id == user.id,
+            AuthToken.token_hash == code_hash,
+            AuthToken.type == f"email_2fa:{body.purpose}",
+        )
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=400, detail="Invalid code")
+    if record.used_at is not None:
+        raise HTTPException(status_code=400, detail="Code already used")
+    if record.expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Code expired")
+
+    record.used_at = datetime.now(timezone.utc)
+    await session.commit()
+    return {"verified": True, "purpose": body.purpose}

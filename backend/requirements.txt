@@ -10,3 +10,4 @@ google-genai
 playwright
 passlib[bcrypt]
 email-validator
+aiosmtplib

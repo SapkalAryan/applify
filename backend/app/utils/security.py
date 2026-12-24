@@ -27,3 +27,11 @@ def hash_token(token: str) -> str:
 
 def token_expiry(days: int | None = None) -> datetime:
     return datetime.now(timezone.utc) + timedelta(days=days or settings.session_ttl_days)
+
+
+def generate_otp() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def otp_expiry() -> datetime:
+    return datetime.now(timezone.utc) + timedelta(minutes=settings.twofa_code_ttl_minutes)
