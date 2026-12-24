@@ -45,12 +45,20 @@ function HomeInner() {
     <main className="min-h-screen bg-white text-black p-8 max-w-3xl mx-auto flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold text-black">Applify</h1>
-        <button
-          className="border border-gray-400 px-3 py-1 rounded text-sm"
-          onClick={logout}
-        >
-          Log out
-        </button>
+        <div className="flex gap-2">
+          <a
+            href="/profile"
+            className="border border-gray-400 px-3 py-1 rounded text-sm"
+          >
+            Profile
+          </a>
+          <button
+            className="border border-gray-400 px-3 py-1 rounded text-sm"
+            onClick={logout}
+          >
+            Log out
+          </button>
+        </div>
       </div>
 
       <input

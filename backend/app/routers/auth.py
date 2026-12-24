@@ -37,12 +37,23 @@ class LoginRequest(BaseModel):
 
 
 class RequestCodeBody(BaseModel):
-    purpose: str  # "password_reset" | "pin_reset"
+    purpose: str
 
 
 class VerifyCodeBody(BaseModel):
     purpose: str
     code: str
+
+
+class ChangePasswordBody(BaseModel):
+    code: str
+    new_password: str
+
+
+class ChangeApinBody(BaseModel):
+    code: str
+    new_vault_pin_salt: str
+    new_apin_verifier: str
 
 
 async def _issue_session(session: AsyncSession, user_id: str) -> str:
@@ -161,7 +172,6 @@ async def request_2fa_code(
 
     response = {"sent": sent, "mode": settings.email_mode}
     if settings.email_mode != "smtp":
-        # dev mode: return the code so it can be tested without an SMTP server
         response["dev_code"] = code
     return response
 
@@ -194,3 +204,58 @@ async def verify_2fa_code(
     record.used_at = datetime.now(timezone.utc)
     await session.commit()
     return {"verified": True, "purpose": body.purpose}
+
+
+async def _consume_otp(
+    session: AsyncSession, user_id: str, purpose: str, code: str
+) -> AuthToken:
+    code_hash = hash_token(code.strip())
+    result = await session.execute(
+        select(AuthToken).where(
+            AuthToken.user_id == user_id,
+            AuthToken.token_hash == code_hash,
+            AuthToken.type == f"email_2fa:{purpose}",
+        )
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=400, detail="Invalid code")
+    if record.used_at is not None:
+        raise HTTPException(status_code=400, detail="Code already used")
+    if record.expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Code expired")
+    record.used_at = datetime.now(timezone.utc)
+    return record
+
+
+@router.post("/change-password")
+async def change_password(
+    body: ChangePasswordBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    if len(body.new_password) < 8:
+        raise HTTPException(
+            status_code=400, detail="Password must be at least 8 characters"
+        )
+
+    await _consume_otp(session, user.id, "password_reset", body.code)
+    user.password_hash = hash_password(body.new_password)
+    await session.commit()
+    return {"changed": True}
+
+
+@router.post("/change-apin")
+async def change_apin(
+    body: ChangeApinBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    if not body.new_vault_pin_salt or not body.new_apin_verifier:
+        raise HTTPException(status_code=400, detail="Missing salt or verifier")
+
+    await _consume_otp(session, user.id, "pin_reset", body.code)
+    user.vault_pin_salt = body.new_vault_pin_salt
+    user.apin_verifier = body.new_apin_verifier
+    await session.commit()
+    return {"changed": True}
