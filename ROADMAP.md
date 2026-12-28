@@ -5,9 +5,9 @@
 - One final commit per phase: `Phase # complete`
 
 ## Phase 0 — Scaffold (DONE)
-- M0.1 Repo structure, FastAPI + Next.js scaffold
-- M0.2 Neon Postgres connected, `/health` working
-- M0.3 `.env`, VAPID keys, platform fixes locked
+- M0.1 Repo structure, FastAPI + Next.js scaffold (done)
+- M0.2 Neon Postgres connected, `/health` working (done)
+- M0.3 `.env`, VAPID keys, platform fixes locked (done)
 
 ## Phase 1 — Universal Intake & Extraction (DONE)
 - M1.1 `Event` table + `POST /events`, `GET /events`, `GET /events/{id}` (done)
@@ -16,13 +16,13 @@
 - M1.4 Frontend test page for URL + raw text (done)
 - M1.5 Prompt hardening: null-when-unknown, grounding, event_type enum (done)
 
-## Phase 2 — Auth, Users, Account Creation
-- M2.1 User table, Argon2/bcrypt hashing, signup/login, session tokens
-- M2.2 Email 2FA infra: token table, email service, request-code + verify-code
-- M2.3 Signup flow: email, password, APIN, recovery key display
-- M2.4 Login/logout, route guard
-- M2.5 Profile v1: change password and change APIN via email 2FA; client re-encrypts vault on APIN change
-- M2.6 Multi-user isolation across all tables and queries
+## Phase 2 — Auth, Users, Account Creation (DONE)
+- M2.1 User table, Argon2/bcrypt hashing, signup/login, session tokens (done)
+- M2.2 Email 2FA infra: token table, email service, request-code + verify-code (done)
+- M2.3 Signup flow: email, password, APIN, recovery key display (done)
+- M2.4 Login/logout, route guard (done)
+- M2.5 Profile v1: change password and change APIN via email 2FA; client re-encrypts vault on APIN change (done)
+- M2.6 Multi-user isolation across all tables and queries; extraction retry on Gemini 503; subpage filter tightened; frontend state cleared on logout/login (done)
 
 ## Phase 3 — Question-Card Stream, Brief Sync, Credential Profiles
 - M3.1 `ChatMessage` table (`role`: ai | user_guide, `kind`, `answered`, `answer`, `edited_at`)

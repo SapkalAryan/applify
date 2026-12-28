@@ -128,14 +128,16 @@ function HomeInner() {
         {eventsError && <p className="text-red-600 text-sm">{eventsError}</p>}
         <ul className="flex flex-col gap-2">
           {events.map((ev) => (
-            <li
-              key={ev.id}
-              className="border border-gray-300 p-3 rounded text-sm"
-            >
-              <div className="font-semibold">{ev.name}</div>
-              <div className="text-xs text-gray-600">
-                {ev.type} · {ev.status}
-              </div>
+            <li key={ev.id}>
+              <a
+                href={`/events/${ev.id}`}
+                className="block border border-gray-300 p-3 rounded text-sm hover:bg-gray-50"
+              >
+                <div className="font-semibold">{ev.name}</div>
+                <div className="text-xs text-gray-600">
+                  {ev.type} · {ev.status}
+                </div>
+              </a>
             </li>
           ))}
         </ul>

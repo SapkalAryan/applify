@@ -24,7 +24,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-white text-black flex items-center justify-center text-sm text-gray-500">
+      <div className="min-h-screen bg-white text-black-500 flex items-center justify-center text-sm text-gray-500">
         Checking session...
       </div>
     );
