@@ -31,6 +31,9 @@ class UserPromptBody(BaseModel):
     content: str
 
 
+SENSITIVE_KEYWORDS = ("password", "passcode", "api key", "apikey", "secret", "pin", "token", "credential")
+
+
 async def _get_owned_event(event_id: str, user: User, session: AsyncSession) -> Event:
     result = await session.execute(
         select(Event).where(Event.id == event_id, Event.user_id == user.id)
@@ -48,6 +51,7 @@ def _serialize(m: ChatMessage) -> dict:
         "role": m.role,
         "kind": m.kind,
         "content": m.content,
+        "field_path": m.field_path,
         "options": m.options or [],
         "answer": m.answer,
         "answered": m.answered,
@@ -73,13 +77,7 @@ def _asked_questions(messages: list[ChatMessage]) -> list[str]:
     return [m.content for m in messages if m.role == "ai" and m.kind == "question"]
 
 
-def _latest_guidance(messages: list[ChatMessage]) -> str:
-    guides = [m.content for m in messages if m.role == "user_guide"]
-    return guides[-1] if guides else ""
-
-
 def _set_brief_path(brief: dict[str, Any], path: str | None, value: Any) -> None:
-    """Best-effort set into nested dict by dotted path; if path empty, ignore."""
     if not path:
         return
     parts = [p for p in path.split(".") if p]
@@ -93,6 +91,56 @@ def _set_brief_path(brief: dict[str, Any], path: str | None, value: Any) -> None
     cur[parts[-1]] = value
 
 
+def _is_sensitive(question_text: str, field_path: str | None) -> bool:
+    hay = f"{question_text} {field_path or ''}".lower()
+    return any(kw in hay for kw in SENSITIVE_KEYWORDS)
+
+
+def _build_context(messages: list[ChatMessage], limit: int = 10) -> list[dict[str, Any]]:
+    recent = messages[-limit:]
+    out: list[dict[str, Any]] = []
+    for m in recent:
+        entry: dict[str, Any] = {
+            "role": m.role,
+            "kind": m.kind,
+            "content": m.content,
+        }
+        if m.answer:
+            entry["answer"] = m.answer
+        out.append(entry)
+    return out
+
+
+def _merge_answer_into_brief(
+    event: Event,
+    msg: ChatMessage,
+    answer_value: Any,
+    answer_type: str,
+) -> None:
+    brief = dict(event.brief_json or {})
+    sources = dict(event.brief_sources or {})
+
+    path = msg.field_path or f"_answers.{(msg.content or 'answer').strip().replace(' ', '_').lower()[:60]}"
+
+    if _is_sensitive(msg.content, msg.field_path):
+        # Sensitive: do not write plaintext value into brief_json.
+        # Mark pending confirmation for Vault routing (Phase 6 handles the encrypted store).
+        pending = brief.get("_pending_vault") or {}
+        pending[path] = {
+            "question": msg.content,
+            "answer_type": answer_type,
+            "confirmed": False,
+        }
+        brief["_pending_vault"] = pending
+        sources[path] = "pending_vault_confirm"
+    else:
+        _set_brief_path(brief, path, answer_value)
+        sources[path] = "user_answer"
+
+    event.brief_json = brief
+    event.brief_sources = sources
+
+
 async def _ask_next_if_needed(
     event: Event,
     user: User,
@@ -100,19 +148,21 @@ async def _ask_next_if_needed(
     recent_messages: list[ChatMessage],
     guidance: str,
 ) -> ChatMessage | None:
-    """If there is no pending (unanswered) AI question, ask Gemini for the next one."""
     pending = [m for m in recent_messages if m.kind == "question" and not m.answered]
     if pending:
         return None
 
     asked = _asked_questions(recent_messages)
     default_emails = (user.preferences or {}).get("default_emails") or []
+    context = _build_context(recent_messages)
+
     q = await generate_next_question(
         event.brief_json or {},
         event.type or "other",
         asked,
         default_emails,
         guidance,
+        context,
     )
 
     order = await _next_order(session, event.id)
@@ -138,6 +188,7 @@ async def _ask_next_if_needed(
         role="ai",
         kind="question",
         content=q.get("question", ""),
+        field_path=q.get("field_path"),
         options=q.get("options", []) or [],
         answered=False,
         order_index=order,
@@ -199,18 +250,11 @@ async def answer_message(
     msg.answered = True
     msg.edited_at = datetime.now(timezone.utc)
 
-    # Merge value into brief_json (best effort)
-    brief = dict(event.brief_json or {})
-    # try to attach under a simple key derived from the question text
-    qkey = (msg.content or "answer").strip().replace(" ", "_").lower()[:60]
-    if qkey and len(qkey) > 0:
-        brief.setdefault("_answers", {})[qkey] = body.value
-    event.brief_json = brief
+    _merge_answer_into_brief(event, msg, body.value, body.answer_type)
 
     await session.commit()
     await session.refresh(msg)
 
-    # Immediately reveal the next pending question if any; else generate one
     all_msgs = (
         await session.execute(
             select(ChatMessage)

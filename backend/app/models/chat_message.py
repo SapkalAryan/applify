@@ -19,12 +19,11 @@ class ChatMessage(Base):
     )
     user_id: Mapped[str] = mapped_column(String(36), index=True)
 
-    # "ai" or "user_guide"
     role: Mapped[str] = mapped_column(String(32), default="ai")
-    # "question" | "finalized" | "user_prompt"
     kind: Mapped[str] = mapped_column(String(32), default="question")
 
     content: Mapped[str] = mapped_column(Text, default="")
+    field_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     options: Mapped[list] = mapped_column(JSONB, default=list)
     answer: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     answered: Mapped[bool] = mapped_column(Boolean, default=False)

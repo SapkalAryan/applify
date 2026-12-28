@@ -61,7 +61,9 @@ async def generate_next_question(
     asked_questions: list[str],
     default_emails: list[str] | None = None,
     latest_guidance: str = "",
+    context: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
+    context_str = json.dumps(context or [])[:6000]
     prompt = (
         NEXT_QUESTION_PROMPT
         .replace("__EVENT_TYPE__", str(event_type or "other"))
@@ -70,6 +72,7 @@ async def generate_next_question(
         .replace("__GUIDANCE__", (latest_guidance or "")[:3000])
         .replace("__BRIEF__", json.dumps(brief_json, indent=2)[:15000])
     )
+    prompt += f"\n\nRecent conversation context (last 10 messages):\n{context_str}"
 
     client = _get_client()
     response = None
