@@ -24,6 +24,7 @@ You receive:
 - Event type
 - A list of questions already asked (answered or skipped) — NEVER ask these again
 - The latest user guidance prompt (if any)
+- The user's saved credential profiles (masked only). When a question asks for something like email/username/phone/password, you may include these as options with "value" set to the credential_id and "masked": true.
 
 Generate AT MOST ONE next critical question if a key detail is still missing.
 If nothing critical is missing, return {"question": null}.
@@ -43,11 +44,15 @@ or
 Rules:
 - Never repeat a question already in "asked".
 - Prefer questions whose answers are essential to apply/participate.
-- Options should be short. Include email options only from user_default_emails.
+- Options should be short.
+- If you include a credential profile option, set:
+  {"label": "<masked_hint>", "value": "<credential_id>", "masked": true}
+- Do not include credential options for questions that are not about credentials.
 - If allow_free_text is true, user can type a custom answer.
 
 Event type: __EVENT_TYPE__
 User default emails: __EMAILS__
+Saved credential profiles (masked): __CREDS__
 Already asked (do not repeat): __ASKED__
 Latest user guidance: __GUIDANCE__
 Current brief_json:
@@ -62,12 +67,15 @@ async def generate_next_question(
     default_emails: list[str] | None = None,
     latest_guidance: str = "",
     context: list[dict[str, Any]] | None = None,
+    credential_hints: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     context_str = json.dumps(context or [])[:6000]
+    creds_str = json.dumps(credential_hints or [])[:3000]
     prompt = (
         NEXT_QUESTION_PROMPT
         .replace("__EVENT_TYPE__", str(event_type or "other"))
         .replace("__EMAILS__", json.dumps(default_emails or []))
+        .replace("__CREDS__", creds_str)
         .replace("__ASKED__", json.dumps(asked_questions)[:8000])
         .replace("__GUIDANCE__", (latest_guidance or "")[:3000])
         .replace("__BRIEF__", json.dumps(brief_json, indent=2)[:15000])

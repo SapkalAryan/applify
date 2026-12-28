@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models.chat_message import ChatMessage
+from app.models.credential_profile import CredentialProfile
 from app.models.event import Event
 from app.models.user import User
 from app.routers.auth import get_current_user
@@ -31,7 +32,16 @@ class UserPromptBody(BaseModel):
     content: str
 
 
-SENSITIVE_KEYWORDS = ("password", "passcode", "api key", "apikey", "secret", "pin", "token", "credential")
+SENSITIVE_KEYWORDS = (
+    "password",
+    "passcode",
+    "api key",
+    "apikey",
+    "secret",
+    "pin",
+    "token",
+    "credential",
+)
 
 
 async def _get_owned_event(event_id: str, user: User, session: AsyncSession) -> Event:
@@ -96,7 +106,9 @@ def _is_sensitive(question_text: str, field_path: str | None) -> bool:
     return any(kw in hay for kw in SENSITIVE_KEYWORDS)
 
 
-def _build_context(messages: list[ChatMessage], limit: int = 10) -> list[dict[str, Any]]:
+def _build_context(
+    messages: list[ChatMessage], limit: int = 10
+) -> list[dict[str, Any]]:
     recent = messages[-limit:]
     out: list[dict[str, Any]] = []
     for m in recent:
@@ -111,20 +123,41 @@ def _build_context(messages: list[ChatMessage], limit: int = 10) -> list[dict[st
     return out
 
 
+async def _credential_hints(
+    session: AsyncSession, user: User
+) -> list[dict[str, Any]]:
+    result = await session.execute(
+        select(CredentialProfile).where(CredentialProfile.user_id == user.id)
+    )
+    items = result.scalars().all()
+    return [
+        {
+            "id": c.id,
+            "kind": c.kind,
+            "label": c.label,
+            "masked_hint": c.masked_hint,
+        }
+        for c in items
+    ]
+
+
 def _merge_answer_into_brief(
     event: Event,
     msg: ChatMessage,
     answer_value: Any,
     answer_type: str,
+    credential_id: str | None = None,
+    credential_mask: str | None = None,
 ) -> None:
     brief = dict(event.brief_json or {})
     sources = dict(event.brief_sources or {})
 
-    path = msg.field_path or f"_answers.{(msg.content or 'answer').strip().replace(' ', '_').lower()[:60]}"
+    path = (
+        msg.field_path
+        or f"_answers.{(msg.content or 'answer').strip().replace(' ', '_').lower()[:60]}"
+    )
 
     if _is_sensitive(msg.content, msg.field_path):
-        # Sensitive: do not write plaintext value into brief_json.
-        # Mark pending confirmation for Vault routing (Phase 6 handles the encrypted store).
         pending = brief.get("_pending_vault") or {}
         pending[path] = {
             "question": msg.content,
@@ -133,6 +166,16 @@ def _merge_answer_into_brief(
         }
         brief["_pending_vault"] = pending
         sources[path] = "pending_vault_confirm"
+    elif credential_id:
+        _set_brief_path(
+            brief,
+            path,
+            {
+                "__vault_ref__": credential_id,
+                "masked": credential_mask or "******",
+            },
+        )
+        sources[path] = "vault_ref"
     else:
         _set_brief_path(brief, path, answer_value)
         sources[path] = "user_answer"
@@ -155,6 +198,7 @@ async def _ask_next_if_needed(
     asked = _asked_questions(recent_messages)
     default_emails = (user.preferences or {}).get("default_emails") or []
     context = _build_context(recent_messages)
+    creds = await _credential_hints(session, user)
 
     q = await generate_next_question(
         event.brief_json or {},
@@ -163,6 +207,7 @@ async def _ask_next_if_needed(
         default_emails,
         guidance,
         context,
+        creds,
     )
 
     order = await _next_order(session, event.id)
@@ -250,7 +295,20 @@ async def answer_message(
     msg.answered = True
     msg.edited_at = datetime.now(timezone.utc)
 
-    _merge_answer_into_brief(event, msg, body.value, body.answer_type)
+    credential_mask = None
+    if body.credential_id:
+        cred = await session.get(CredentialProfile, body.credential_id)
+        if cred and cred.user_id == user.id:
+            credential_mask = cred.masked_hint
+
+    _merge_answer_into_brief(
+        event,
+        msg,
+        body.value,
+        body.answer_type,
+        credential_id=body.credential_id,
+        credential_mask=credential_mask,
+    )
 
     await session.commit()
     await session.refresh(msg)
