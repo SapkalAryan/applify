@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any
 
 from app.db import get_session
 from app.models.event import Event
@@ -10,6 +11,7 @@ from app.routers.auth import get_current_user
 from app.services.crawler import crawl_event_site
 from app.services.extractor import extract_event_info
 from app.utils.url_utils import is_valid_url, normalize_url
+
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -138,4 +140,50 @@ async def get_event(
         "brief_sources": event.brief_sources,
         "workflow_json": event.workflow_json,
         "dates": event.dates,
+    }
+    
+class BriefEditBody(BaseModel):
+    path: str
+    value: Any
+
+
+@router.patch("/{event_id}/brief")
+async def edit_brief(
+    event_id: str,
+    body: BriefEditBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Event).where(Event.id == event_id, Event.user_id == user.id)
+    )
+    event = result.scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    brief = dict(event.brief_json or {})
+    sources = dict(event.brief_sources or {})
+
+    parts = [p for p in body.path.split(".") if p]
+    if not parts:
+        raise HTTPException(status_code=400, detail="Invalid path")
+
+    cur = brief
+    for p in parts[:-1]:
+        if p not in cur or not isinstance(cur[p], dict):
+            cur[p] = {}
+        cur = cur[p]
+    cur[parts[-1]] = body.value
+
+    sources[body.path] = "manual_edit"
+    event.brief_json = brief
+    event.brief_sources = sources
+
+    await session.commit()
+    await session.refresh(event)
+
+    return {
+        "id": event.id,
+        "brief_json": event.brief_json,
+        "brief_sources": event.brief_sources,
     }

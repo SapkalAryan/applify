@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AuthGuard from "../../components/AuthGuard";
+import RecursiveBrief from "../../components/RecursiveBrief";
 import { apiFetch } from "../../../lib/api";
 
 function EventDetailInner() {
@@ -17,6 +18,7 @@ function EventDetailInner() {
   const [flashId, setFlashId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [tab, setTab] = useState<"chat" | "brief">("chat");
   const endRef = useRef<HTMLDivElement | null>(null);
 
   async function load() {
@@ -125,28 +127,25 @@ function EventDetailInner() {
     }
   }
 
+  async function editBrief(path: string, value: any) {
+    try {
+      await apiFetch(`/events/${eventId}/brief`, {
+        method: "PATCH",
+        body: JSON.stringify({ path, value }),
+      });
+      await load();
+    } catch (e: any) {
+      setError(e.message || "failed to edit brief");
+    }
+  }
+
   if (error) return <main className="p-8 text-red-600">{error}</main>;
   if (!event) return <main className="p-8">Loading...</main>;
 
   const userName = user?.name || "You";
 
-  return (
-    <main className="min-h-screen bg-white text-black p-6 max-w-3xl mx-auto flex flex-col gap-4">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">{event.name}</h1>
-          <p className="text-sm text-gray-600">
-            {event.type} · {event.status}
-          </p>
-        </div>
-        <a
-          href="/"
-          className="border border-gray-400 px-3 py-1 rounded text-sm"
-        >
-          Home
-        </a>
-      </header>
-
+  const chatPanel = (
+    <div className="flex flex-col gap-3">
       <section className="flex flex-col gap-3">
         {messages.map((m) => {
           const isQuestion = m.role === "ai" && m.kind === "question";
@@ -293,7 +292,7 @@ function EventDetailInner() {
         <div ref={endRef} />
       </section>
 
-      <div className="flex gap-2 mt-4">
+      <div className="flex gap-2 mt-2 sticky bottom-0 bg-white pt-2">
         <input
           className="border p-2 rounded flex-1 text-sm"
           placeholder="Guide Applify (e.g. deadline is IST, ignore prizes)"
@@ -311,6 +310,75 @@ function EventDetailInner() {
         >
           Send
         </button>
+      </div>
+    </div>
+  );
+
+  const briefPanel = (
+    <div className="flex flex-col gap-2">
+      <div className="text-xs text-gray-500">
+        Recursive free-form Brief. Hover a value and click Edit to modify.
+      </div>
+      <RecursiveBrief
+        data={event.brief_json}
+        sources={event.brief_sources}
+        onEdit={editBrief}
+      />
+    </div>
+  );
+
+  return (
+    <main className="min-h-screen bg-white text-black p-4 md:p-6 max-w-6xl mx-auto flex flex-col gap-4">
+      <header className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold">{event.name}</h1>
+          <p className="text-sm text-gray-600">
+            {event.type} · {event.status}
+          </p>
+        </div>
+        <a
+          href="/"
+          className="border border-gray-400 px-3 py-1 rounded text-sm"
+        >
+          Home
+        </a>
+      </header>
+
+      {/* Mobile tabs */}
+      <div className="flex md:hidden border-b">
+        <button
+          className={`flex-1 py-2 text-sm font-medium ${
+            tab === "chat" ? "border-b-2 border-black" : "text-gray-500"
+          }`}
+          onClick={() => setTab("chat")}
+        >
+          Chat
+        </button>
+        <button
+          className={`flex-1 py-2 text-sm font-medium ${
+            tab === "brief" ? "border-b-2 border-black" : "text-gray-500"
+          }`}
+          onClick={() => setTab("brief")}
+        >
+          Event Brief
+        </button>
+      </div>
+
+      {/* Desktop dual panel */}
+      <div className="hidden md:grid md:grid-cols-2 gap-6">
+        <div>
+          <h2 className="text-sm font-semibold mb-2">Chat</h2>
+          {chatPanel}
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold mb-2">Event Brief</h2>
+          {briefPanel}
+        </div>
+      </div>
+
+      {/* Mobile single panel */}
+      <div className="md:hidden">
+        {tab === "chat" ? chatPanel : briefPanel}
       </div>
     </main>
   );
