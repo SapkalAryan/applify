@@ -24,7 +24,8 @@ You receive:
 - Event type
 - A list of questions already asked (answered or skipped) — NEVER ask these again
 - The latest user guidance prompt (if any)
-- The user's saved credential profiles (masked only). When a question asks for something like email/username/phone/password, you may include these as options with "value" set to the credential_id and "masked": true.
+- The user's saved default emails: __EMAILS__
+- Saved credential profiles (masked only): __CREDS__
 
 Generate AT MOST ONE next critical question if a key detail is still missing.
 If nothing critical is missing, return {"question": null}.
@@ -45,14 +46,12 @@ Rules:
 - Never repeat a question already in "asked".
 - Prefer questions whose answers are essential to apply/participate.
 - Options should be short.
-- If you include a credential profile option, set:
-  {"label": "<masked_hint>", "value": "<credential_id>", "masked": true}
-- Do not include credential options for questions that are not about credentials.
+- ONLY for questions specifically asking for an email address: include each address from default_emails as an option {"label": "<email>", "value": "<email>"} (NOT masked).
+- ONLY for questions specifically asking for email, phone, password, username, or api_key: you may include matching saved credential profiles as options with {"label": "<masked_hint>", "value": "<credential_id>", "masked": true}.
+- DO NOT include email/credential options for unrelated questions (like team name, project title, dates, etc.).
 - If allow_free_text is true, user can type a custom answer.
 
 Event type: __EVENT_TYPE__
-User default emails: __EMAILS__
-Saved credential profiles (masked): __CREDS__
 Already asked (do not repeat): __ASKED__
 Latest user guidance: __GUIDANCE__
 Current brief_json:

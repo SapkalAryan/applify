@@ -5,6 +5,10 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.chat_message import ChatMessage
+from app.models.credential_profile import CredentialProfile
+from app.models.event import Event
+
 from app.config import settings
 from app.db import get_session
 from app.models.user import AuthToken, User
@@ -259,3 +263,131 @@ async def change_apin(
     user.apin_verifier = body.new_apin_verifier
     await session.commit()
     return {"changed": True}
+
+class PreferencesBody(BaseModel):
+    default_emails: list[str] | None = None
+    quiet_hours: dict | None = None
+
+
+@router.patch("/preferences")
+async def update_preferences(
+    body: PreferencesBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    prefs = dict(user.preferences or {})
+    if body.default_emails is not None:
+        cleaned = [e.strip().lower() for e in body.default_emails if e.strip()]
+        prefs["default_emails"] = cleaned
+    if body.quiet_hours is not None:
+        prefs["quiet_hours"] = body.quiet_hours
+
+    user.preferences = prefs
+    await session.commit()
+    await session.refresh(user)
+    return {"preferences": user.preferences}
+
+
+@router.get("/export")
+async def export_data(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    events = (
+        await session.execute(select(Event).where(Event.user_id == user.id))
+    ).scalars().all()
+    event_ids = [e.id for e in events]
+
+    chats = []
+    if event_ids:
+        chats = (
+            await session.execute(
+                select(ChatMessage).where(ChatMessage.event_id.in_(event_ids))
+            )
+        ).scalars().all()
+
+    creds = (
+        await session.execute(
+            select(CredentialProfile).where(CredentialProfile.user_id == user.id)
+        )
+    ).scalars().all()
+
+    return {
+        "user": {
+            "id": user.id,
+            "name": user.name,
+            "email": user.email,
+            "preferences": user.preferences,
+            "created_at": user.created_at.isoformat() if user.created_at else None,
+        },
+        "events": [
+            {
+                "id": e.id,
+                "name": e.name,
+                "type": e.type,
+                "status": e.status,
+                "source_url": e.source_url,
+                "brief_json": e.brief_json,
+                "brief_sources": e.brief_sources,
+                "workflow_json": e.workflow_json,
+                "dates": e.dates,
+                "created_at": e.created_at.isoformat() if e.created_at else None,
+            }
+            for e in events
+        ],
+        "chat_messages": [
+            {
+                "id": c.id,
+                "event_id": c.event_id,
+                "role": c.role,
+                "kind": c.kind,
+                "content": c.content,
+                "field_path": c.field_path,
+                "options": c.options,
+                "answer": c.answer,
+                "answered": c.answered,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            }
+            for c in chats
+        ],
+        "credential_profiles_meta": [
+            {
+                "id": c.id,
+                "label": c.label,
+                "kind": c.kind,
+                "masked_hint": c.masked_hint,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            }
+            for c in creds
+        ],
+    }
+
+
+@router.delete("/account")
+async def delete_account(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    events = (
+        await session.execute(select(Event).where(Event.user_id == user.id))
+    ).scalars().all()
+    for e in events:
+        await session.delete(e)
+
+    creds = (
+        await session.execute(
+            select(CredentialProfile).where(CredentialProfile.user_id == user.id)
+        )
+    ).scalars().all()
+    for c in creds:
+        await session.delete(c)
+
+    tokens = (
+        await session.execute(select(AuthToken).where(AuthToken.user_id == user.id))
+    ).scalars().all()
+    for t in tokens:
+        await session.delete(t)
+
+    await session.delete(user)
+    await session.commit()
+    return {"deleted": True}

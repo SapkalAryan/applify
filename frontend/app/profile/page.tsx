@@ -1,20 +1,127 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AuthGuard from "../components/AuthGuard";
-import { apiFetch } from "../../lib/api";
-import {
-  deriveApinVerifier,
-  randomHex,
-} from "../../lib/crypto";
+import { apiFetch, setToken } from "../../lib/api";
+import { deriveApinVerifier, randomHex } from "../../lib/crypto";
 
 function ProfileInner() {
-  // ----- Change password -----
+  const [me, setMe] = useState<any>(null);
+  const [prefs, setPrefs] = useState<{ default_emails: string[]; quiet_hours: any }>({
+    default_emails: [],
+    quiet_hours: { start: "22:00", end: "08:00" },
+  });
+  const [newEmail, setNewEmail] = useState("");
+  const [prefsMsg, setPrefsMsg] = useState("");
+
+  // Change password
   const [pwCode, setPwCode] = useState("");
   const [pwNew, setPwNew] = useState("");
   const [pwMsg, setPwMsg] = useState("");
   const [pwDevCode, setPwDevCode] = useState<string | null>(null);
 
+  // Change APIN
+  const [pinCode, setPinCode] = useState("");
+  const [pinNew, setPinNew] = useState("");
+  const [pinNew2, setPinNew2] = useState("");
+  const [pinMsg, setPinMsg] = useState("");
+  const [pinDevCode, setPinDevCode] = useState<string | null>(null);
+
+  async function loadMe() {
+    try {
+      const u = await apiFetch<any>("/auth/me");
+      setMe(u);
+      const stored = localStorage.getItem("applify_prefs");
+      if (stored) {
+        try {
+          const p = JSON.parse(stored);
+          setPrefs({
+            default_emails: p.default_emails || [],
+            quiet_hours: p.quiet_hours || { start: "22:00", end: "08:00" },
+          });
+        } catch {}
+      }
+    } catch (e: any) {
+      setPrefsMsg(e.message || "failed");
+    }
+  }
+
+  useEffect(() => {
+    loadMe();
+  }, []);
+
+  async function savePrefs(next: typeof prefs) {
+    setPrefs(next);
+    localStorage.setItem("applify_prefs", JSON.stringify(next));
+    try {
+      await apiFetch("/auth/preferences", {
+        method: "PATCH",
+        body: JSON.stringify(next),
+      });
+      setPrefsMsg("Saved preferences.");
+    } catch (e: any) {
+      setPrefsMsg(e.message || "failed to save preferences");
+    }
+  }
+
+  function addEmail() {
+    const e = newEmail.trim().toLowerCase();
+    if (!e || prefs.default_emails.includes(e)) return;
+    const next = { ...prefs, default_emails: [...prefs.default_emails, e] };
+    setNewEmail("");
+    savePrefs(next);
+  }
+
+  function removeEmail(e: string) {
+    const next = {
+      ...prefs,
+      default_emails: prefs.default_emails.filter((x) => x !== e),
+    };
+    savePrefs(next);
+  }
+
+  function setQuiet(field: "start" | "end", value: string) {
+    const next = {
+      ...prefs,
+      quiet_hours: { ...prefs.quiet_hours, [field]: value },
+    };
+    savePrefs(next);
+  }
+
+  async function exportData() {
+    try {
+      const data = await apiFetch<any>("/auth/export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "applify-export.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      alert(e.message || "export failed");
+    }
+  }
+
+  async function deleteAccount() {
+    if (
+      !window.confirm(
+        "Delete your account and all events, chats, and credentials? This cannot be undone."
+      )
+    )
+      return;
+    try {
+      await apiFetch("/auth/account", { method: "DELETE" });
+      setToken(null);
+      window.location.href = "/signup";
+    } catch (e: any) {
+      alert(e.message || "delete failed");
+    }
+  }
+
+  // --- Change password ---
   async function requestPwCode() {
     setPwMsg("");
     try {
@@ -45,13 +152,7 @@ function ProfileInner() {
     }
   }
 
-  // ----- Change APIN -----
-  const [pinCode, setPinCode] = useState("");
-  const [pinNew, setPinNew] = useState("");
-  const [pinNew2, setPinNew2] = useState("");
-  const [pinMsg, setPinMsg] = useState("");
-  const [pinDevCode, setPinDevCode] = useState<string | null>(null);
-
+  // --- Change APIN ---
   async function requestPinCode() {
     setPinMsg("");
     try {
@@ -95,9 +196,94 @@ function ProfileInner() {
     }
   }
 
+  if (!me) return <main className="p-8">Loading profile...</main>;
+
   return (
-    <main className="min-h-screen bg-white text-black p-8 max-w-2xl mx-auto flex flex-col gap-6">
+    <main className="max-w-2xl mx-auto p-4 md:p-6 flex flex-col gap-6">
       <h1 className="text-2xl font-bold">Profile</h1>
+
+      <section className="border border-gray-300 p-4 rounded flex flex-col gap-1">
+        <h2 className="text-sm font-semibold">Account</h2>
+        <p className="text-sm">{me.name}</p>
+        <p className="text-sm text-gray-600">{me.email}</p>
+      </section>
+
+      <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">Default emails</h2>
+        <p className="text-xs text-gray-500">
+          Used by Applify as selectable options when asking for your email.
+        </p>
+        <div className="flex gap-2">
+          <input
+            className="border border-gray-400 p-2 rounded text-sm flex-1"
+            placeholder="name@example.com"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") addEmail();
+            }}
+          />
+          <button
+            className="bg-black text-white px-3 rounded text-sm"
+            onClick={addEmail}
+          >
+            Add
+          </button>
+        </div>
+        <ul className="flex flex-col gap-1 mt-1">
+          {prefs.default_emails.map((e) => (
+            <li
+              key={e}
+              className="flex items-center justify-between border border-gray-200 rounded px-2 py-1 text-sm"
+            >
+              <span>{e}</span>
+              <button
+                className="text-xs text-red-600"
+                onClick={() => removeEmail(e)}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+        {prefsMsg && <p className="text-xs text-gray-600">{prefsMsg}</p>}
+      </section>
+
+      <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">Quiet hours</h2>
+        <div className="flex gap-2 items-center text-sm">
+          <span>From</span>
+          <input
+            type="time"
+            className="border border-gray-400 p-1 rounded"
+            value={prefs.quiet_hours?.start || "22:00"}
+            onChange={(e) => setQuiet("start", e.target.value)}
+          />
+          <span>to</span>
+          <input
+            type="time"
+            className="border border-gray-400 p-1 rounded"
+            value={prefs.quiet_hours?.end || "08:00"}
+            onChange={(e) => setQuiet("end", e.target.value)}
+          />
+        </div>
+      </section>
+
+      <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">Data</h2>
+        <button
+          className="border border-gray-400 px-3 py-1 rounded text-sm w-fit"
+          onClick={exportData}
+        >
+          Export my data (JSON)
+        </button>
+        <button
+          className="border border-red-300 text-red-700 px-3 py-1 rounded text-sm w-fit"
+          onClick={deleteAccount}
+        >
+          Delete account
+        </button>
+      </section>
 
       <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Change password</h2>

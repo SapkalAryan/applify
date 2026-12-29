@@ -277,7 +277,8 @@ async def _ask_next_if_needed(
         return None
 
     asked = _asked_questions(recent_messages)
-    default_emails = (user.preferences or {}).get("default_emails") or []
+    prefs = user.preferences or {}
+    default_emails = [e for e in (prefs.get("default_emails") or []) if isinstance(e, str) and e.strip()]
     context = _build_context(recent_messages)
     creds = await _credential_hints(session, user, None)
 
@@ -310,6 +311,33 @@ async def _ask_next_if_needed(
         await session.refresh(msg)
         return msg
 
+    # Normalize options: add default email options for email questions,
+    # and matching credential options as masked entries.
+    q_text = (q.get("question") or "").lower()
+    q_path = (q.get("field_path") or "").lower()
+    hay = f"{q_text} {q_path}"
+    options = list(q.get("options") or [])
+
+    cred_kind = _credential_kind_for_question(q_text, q_path)
+
+    if cred_kind == "email" and default_emails:
+        existing_vals = {o.get("value") for o in options if isinstance(o, dict)}
+        for email in default_emails:
+            if email not in existing_vals:
+                options.append({"label": email, "value": email})
+
+    if cred_kind is not None and creds:
+        existing_vals = {o.get("value") for o in options if isinstance(o, dict)}
+        for c in creds:
+            if c.get("kind") == cred_kind and c.get("id") not in existing_vals:
+                options.append(
+                    {
+                        "label": c.get("masked_hint") or "******",
+                        "value": c.get("id"),
+                        "masked": True,
+                    }
+                )
+
     msg = ChatMessage(
         event_id=event.id,
         user_id=user.id,
@@ -317,7 +345,7 @@ async def _ask_next_if_needed(
         kind="question",
         content=q.get("question", ""),
         field_path=q.get("field_path"),
-        options=q.get("options", []) or [],
+        options=options,
         answered=False,
         order_index=order,
     )
