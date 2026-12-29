@@ -187,3 +187,47 @@ async def edit_brief(
         "brief_json": event.brief_json,
         "brief_sources": event.brief_sources,
     }
+    
+@router.delete("/{event_id}")
+async def delete_event(
+    event_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Event).where(Event.id == event_id, Event.user_id == user.id)
+    )
+    event = result.scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    await session.delete(event)
+    await session.commit()
+    return {"deleted": True}
+
+class StatusBody(BaseModel):
+    status: str
+
+
+@router.patch("/{event_id}/status")
+async def update_status(
+    event_id: str,
+    body: StatusBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    allowed = {"todo", "applied", "in_progress", "completed", "expired"}
+    if body.status not in allowed:
+        raise HTTPException(status_code=400, detail="Invalid status")
+
+    result = await session.execute(
+        select(Event).where(Event.id == event_id, Event.user_id == user.id)
+    )
+    event = result.scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    event.status = body.status
+    await session.commit()
+    await session.refresh(event)
+    return {"id": event.id, "status": event.status}

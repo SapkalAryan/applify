@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AuthGuard from "../../components/AuthGuard";
 import RecursiveBrief from "../../components/RecursiveBrief";
-import { apiFetch } from "../../../lib/api";
+import { apiFetch } from "../../lib/api";
 
 function EventDetailInner() {
   const params = useParams();

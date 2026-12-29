@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, getToken, setToken } from "../../lib/api";
+import AppNav from "./AppNav";
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -24,10 +25,15 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-white text-black-500 flex items-center justify-center text-sm text-gray-500">
+      <div className="min-h-screen bg-white flex items-center justify-center text-sm text-gray-500">
         Checking session...
       </div>
     );
   }
-  return <div key={user.id}>{children}</div>;
+  return (
+    <div key={user.id} className="min-h-screen bg-white text-black">
+      <AppNav />
+      {children}
+    </div>
+  );
 }

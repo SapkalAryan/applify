@@ -29,22 +29,22 @@
 - ✅ M2.5 Profile v1: change password and change APIN via email 2FA
 - ✅ M2.6 Multi-user isolation across all tables and queries; extraction retry on Gemini 503; subpage filter tightened; frontend state cleared on logout/login
 
-## Phase 3 — Question-Card Stream, Brief Sync, Credential Profiles (🚧 IN PROGRESS)
+## Phase 3 — Question-Card Stream, Brief Sync, Credential Profiles (✅ DONE)
 - ✅ M3.1 `ChatMessage` table (`role`: ai | user_guide, `kind`, `field_path`, `answered`, `answer`, `edited_at`)
 - ✅ M3.2 One-question-at-a-time gap-analysis generator with skip and send button
 - ✅ M3.3 Answer merge policy: `field_path` write to `brief_json`, provenance in `brief_sources`, sensitive detection
 - ✅ M3.4 `CredentialProfile` table + ciphertext-only CRUD endpoints
 - ✅ M3.5 Question-card generator pulls matching Credential Profiles as masked options; vault-ref merge
-- 🚧 M3.6 Split-second highlight + `Answered` tag on selection
+- ✅ M3.6 Split-second highlight + `Answered` tag on selection
 - ✅ M3.7 Context builder: `brief_json` + last 10 messages
-- 🚧 M3.8 QuestionCard component (`Applify` label, options, free text, image button, edit control)
-- 🚧 M3.9 UserPromptCard component (user accent color, `{User Name}` label)
-- ⬜ M3.10 BriefPanel recursive renderer with masked vault refs + unmask on APIN
-- ⬜ M3.11 Manual Brief edit writes to `brief_json` + provenance
-- ⬜ M3.12 Finalization announcement, read-only lock, Reopen flow
-- ⬜ M3.13 Inline edit of any answered container (switch credential or free text) without touching other containers
+- ✅ M3.8 QuestionCard component (`Applify` label, options, free text, image button, edit control)
+- ✅ M3.9 UserPromptCard component (user accent color, `{User Name}` label)
+- ✅ M3.10 BriefPanel recursive renderer with masked vault refs + unmask on APIN
+- ✅ M3.11 Manual Brief edit writes to `brief_json` + provenance
+- ✅ M3.12 Finalization announcement, read-only lock, Reopen flow
+- ✅ M3.13 Inline edit of any answered container (switch credential or free text) without touching other containers
 
-## Phase 4 — App Shell (⬜ PENDING)
+## Phase 4 — App Shell (🚧 NEXT)
 - ⬜ M4.1 App shell: nav (Home / Events / Profile), auth guard
 - ⬜ M4.2 Home timeline from `dates[]`, active only, toggle for completed/expired, filter chips
 - ⬜ M4.3 Events list with search; open dual-panel Chat + Brief (tabs on mobile)
