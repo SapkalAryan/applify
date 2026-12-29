@@ -194,7 +194,7 @@ function Leaf({
         </>
       ) : (
         <>
-          <span className="break-words">{String(value)}</span>
+          <span className="wrap-break-word">{String(value)}</span>
           {badge}
           {onEdit && path && (
             <button
@@ -219,6 +219,7 @@ function badgeLabel(source: string) {
     user_answer: { label: "You", cls: "bg-emerald-100 text-emerald-800" },
     manual_edit: { label: "Edited", cls: "bg-purple-100 text-purple-800" },
     vault_ref: { label: "Vault", cls: "bg-amber-100 text-amber-800" },
+    masked_manual: { label: "Masked", cls: "bg-amber-100 text-amber-800" },
     pending_vault_confirm: {
       label: "Pending Vault",
       cls: "bg-amber-100 text-amber-800",

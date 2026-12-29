@@ -41,7 +41,58 @@ SENSITIVE_KEYWORDS = (
     "pin",
     "token",
     "credential",
+    "email",
+    "e-mail",
+    "phone",
+    "mobile",
+    "username",
 )
+
+
+def _mask_email(val: str) -> str:
+    if "@" not in val:
+        return _mask_generic(val)
+    local, domain = val.split("@", 1)
+    if len(local) <= 3:
+        return f"{local[0]}***@{domain}"
+    return f"{local[:3]}******@{domain}"
+
+
+def _mask_generic(val: str) -> str:
+    s = val.strip()
+    if len(s) <= 4:
+        return "******"
+    return f"{s[:3]}******{s[-2:]}"
+
+
+def _mask_phone(val: str) -> str:
+    digits = "".join(ch for ch in val if ch.isdigit())
+    if len(digits) <= 4:
+        return "******"
+    return f"{digits[:2]}******{digits[-2:]}"
+
+
+def mask_value(val: str, kind: str) -> str:
+    if kind == "email":
+        return _mask_email(val)
+    if kind == "phone":
+        return _mask_phone(val)
+    return _mask_generic(val)
+
+
+def _credential_kind_for_question(question_text: str, field_path: str | None) -> str | None:
+    hay = f"{question_text} {field_path or ''}".lower()
+    if "email" in hay or "e-mail" in hay:
+        return "email"
+    if "phone" in hay or "mobile" in hay:
+        return "phone"
+    if "password" in hay or "passcode" in hay:
+        return "password"
+    if "username" in hay:
+        return "username"
+    if "api key" in hay or "apikey" in hay:
+        return "api_key"
+    return None
 
 
 async def _get_owned_event(event_id: str, user: User, session: AsyncSession) -> Event:
@@ -102,8 +153,7 @@ def _set_brief_path(brief: dict[str, Any], path: str | None, value: Any) -> None
 
 
 def _is_sensitive(question_text: str, field_path: str | None) -> bool:
-    hay = f"{question_text} {field_path or ''}".lower()
-    return any(kw in hay for kw in SENSITIVE_KEYWORDS)
+    return _credential_kind_for_question(question_text, field_path) is not None
 
 
 def _build_context(
@@ -124,12 +174,13 @@ def _build_context(
 
 
 async def _credential_hints(
-    session: AsyncSession, user: User
+    session: AsyncSession, user: User, kind: str | None = None
 ) -> list[dict[str, Any]]:
     result = await session.execute(
         select(CredentialProfile).where(CredentialProfile.user_id == user.id)
     )
     items = result.scalars().all()
+    filtered = [c for c in items if kind is None or c.kind == kind]
     return [
         {
             "id": c.id,
@@ -137,7 +188,7 @@ async def _credential_hints(
             "label": c.label,
             "masked_hint": c.masked_hint,
         }
-        for c in items
+        for c in filtered
     ]
 
 
@@ -148,7 +199,7 @@ def _merge_answer_into_brief(
     answer_type: str,
     credential_id: str | None = None,
     credential_mask: str | None = None,
-) -> None:
+) -> str:
     brief = dict(event.brief_json or {})
     sources = dict(event.brief_sources or {})
 
@@ -157,16 +208,9 @@ def _merge_answer_into_brief(
         or f"_answers.{(msg.content or 'answer').strip().replace(' ', '_').lower()[:60]}"
     )
 
-    if _is_sensitive(msg.content, msg.field_path):
-        pending = brief.get("_pending_vault") or {}
-        pending[path] = {
-            "question": msg.content,
-            "answer_type": answer_type,
-            "confirmed": False,
-        }
-        brief["_pending_vault"] = pending
-        sources[path] = "pending_vault_confirm"
-    elif credential_id:
+    cred_kind = _credential_kind_for_question(msg.content, msg.field_path)
+
+    if credential_id:
         _set_brief_path(
             brief,
             path,
@@ -176,12 +220,46 @@ def _merge_answer_into_brief(
             },
         )
         sources[path] = "vault_ref"
-    else:
-        _set_brief_path(brief, path, answer_value)
-        sources[path] = "user_answer"
+        event.brief_json = brief
+        event.brief_sources = sources
+        return credential_mask or "******"
 
+    if cred_kind is not None:
+        masked = mask_value(str(answer_value), cred_kind)
+        _set_brief_path(
+            brief,
+            path,
+            {
+                "masked": masked,
+                "kind": cred_kind,
+            },
+        )
+        pending = brief.get("_pending_vault") or {}
+        pending[path] = {
+            "question": msg.content,
+            "answer_type": answer_type,
+            "kind": cred_kind,
+            "value": str(answer_value),
+            "confirmed": False,
+        }
+        brief["_pending_vault"] = pending
+        sources[path] = "masked_manual"
+        event.brief_json = brief
+        event.brief_sources = sources
+        return masked
+
+    _set_brief_path(brief, path, answer_value)
+    sources[path] = "user_answer"
     event.brief_json = brief
     event.brief_sources = sources
+    return str(answer_value)
+
+
+def _is_finalized(messages: list[ChatMessage]) -> bool:
+    if not messages:
+        return False
+    last = messages[-1]
+    return last.role == "ai" and last.kind == "finalized"
 
 
 async def _ask_next_if_needed(
@@ -195,10 +273,13 @@ async def _ask_next_if_needed(
     if pending:
         return None
 
+    if _is_finalized(recent_messages) and not guidance.strip():
+        return None
+
     asked = _asked_questions(recent_messages)
     default_emails = (user.preferences or {}).get("default_emails") or []
     context = _build_context(recent_messages)
-    creds = await _credential_hints(session, user)
+    creds = await _credential_hints(session, user, None)
 
     q = await generate_next_question(
         event.brief_json or {},
@@ -213,6 +294,8 @@ async def _ask_next_if_needed(
     order = await _next_order(session, event.id)
 
     if not q:
+        if _is_finalized(recent_messages):
+            return None
         msg = ChatMessage(
             event_id=event.id,
             user_id=user.id,
@@ -268,6 +351,28 @@ async def list_messages(
     return [_serialize(m) for m in messages]
 
 
+@router.post("/reopen")
+async def reopen_chat(
+    event_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    event = await _get_owned_event(event_id, user, session)
+
+    result = await session.execute(
+        select(ChatMessage)
+        .where(ChatMessage.event_id == event_id)
+        .order_by(ChatMessage.order_index.asc())
+    )
+    messages = list(result.scalars().all())
+
+    if not messages or not (messages[-1].role == "ai" and messages[-1].kind == "finalized"):
+        return {"reopened": False, "message": "Chat is not finalized"}
+
+    new_msg = await _ask_next_if_needed(event, user, session, messages, "reopened")
+    return {"reopened": True, "message": _serialize(new_msg) if new_msg else None}
+
+
 @router.post("/answer")
 async def answer_message(
     event_id: str,
@@ -287,21 +392,13 @@ async def answer_message(
     if not msg:
         raise HTTPException(status_code=404, detail="Message not found")
 
-    msg.answer = {
-        "type": body.answer_type,
-        "value": body.value,
-        "credential_id": body.credential_id,
-    }
-    msg.answered = True
-    msg.edited_at = datetime.now(timezone.utc)
-
     credential_mask = None
     if body.credential_id:
         cred = await session.get(CredentialProfile, body.credential_id)
         if cred and cred.user_id == user.id:
             credential_mask = cred.masked_hint
 
-    _merge_answer_into_brief(
+    display_value = _merge_answer_into_brief(
         event,
         msg,
         body.value,
@@ -309,6 +406,14 @@ async def answer_message(
         credential_id=body.credential_id,
         credential_mask=credential_mask,
     )
+
+    msg.answer = {
+        "type": body.answer_type,
+        "value": display_value,
+        "credential_id": body.credential_id,
+    }
+    msg.answered = True
+    msg.edited_at = datetime.now(timezone.utc)
 
     await session.commit()
     await session.refresh(msg)

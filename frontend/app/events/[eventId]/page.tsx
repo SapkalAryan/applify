@@ -12,6 +12,7 @@ function EventDetailInner() {
   const [event, setEvent] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [user, setUser] = useState<any>(null);
+  const [credentials, setCredentials] = useState<any[]>([]);
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,6 +32,8 @@ function EventDetailInner() {
         const me = await apiFetch<any>("/auth/me");
         setUser(me);
       }
+      const creds = await apiFetch<any[]>("/credentials");
+      setCredentials(creds);
     } catch (e: any) {
       setError(e.message || "failed");
     }
@@ -127,6 +130,21 @@ function EventDetailInner() {
     }
   }
 
+  async function reopenChat() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/events/${eventId}/chat/reopen`, {
+        method: "POST",
+      });
+      await load();
+    } catch (e: any) {
+      setError(e.message || "failed to reopen");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function editBrief(path: string, value: any) {
     try {
       await apiFetch(`/events/${eventId}/brief`, {
@@ -139,10 +157,33 @@ function EventDetailInner() {
     }
   }
 
+  function matchingCredentials(m: any) {
+    const hay = `${m.content || ""} ${m.field_path || ""}`.toLowerCase();
+    if (hay.includes("email") || hay.includes("e-mail")) {
+      return credentials.filter((c) => c.kind === "email");
+    }
+    if (hay.includes("phone") || hay.includes("mobile")) {
+      return credentials.filter((c) => c.kind === "phone");
+    }
+    if (hay.includes("password") || hay.includes("passcode")) {
+      return credentials.filter((c) => c.kind === "password");
+    }
+    if (hay.includes("username")) {
+      return credentials.filter((c) => c.kind === "username");
+    }
+    if (hay.includes("api key") || hay.includes("apikey")) {
+      return credentials.filter((c) => c.kind === "api_key");
+    }
+    return [];
+  }
+
   if (error) return <main className="p-8 text-red-600">{error}</main>;
   if (!event) return <main className="p-8">Loading...</main>;
 
   const userName = user?.name || "You";
+  const lastMsg = messages[messages.length - 1];
+  const isFinalized =
+    lastMsg && lastMsg.role === "ai" && lastMsg.kind === "finalized";
 
   const chatPanel = (
     <div className="flex flex-col gap-3">
@@ -153,6 +194,7 @@ function EventDetailInner() {
           const isEditing = editingId === m.id;
           const showControls = isPending || isEditing;
           const flashing = flashId === m.id;
+          const matchedCreds = isEditing ? matchingCredentials(m) : [];
 
           return (
             <div
@@ -187,6 +229,26 @@ function EventDetailInner() {
                           }
                         >
                           {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {isEditing && matchedCreds.length > 0 && (
+                    <div className="flex flex-wrap gap-2 border-t pt-2">
+                      <span className="text-xs text-gray-500 self-center">
+                        Switch to saved credential:
+                      </span>
+                      {matchedCreds.map((c) => (
+                        <button
+                          key={c.id}
+                          disabled={busy}
+                          className="border px-2 py-1 rounded text-xs bg-amber-50 hover:bg-amber-100"
+                          onClick={() =>
+                            answer(m.id, c.masked_hint, "option", c.id)
+                          }
+                        >
+                          {c.kind}: {c.masked_hint}
                         </button>
                       ))}
                     </div>
@@ -292,6 +354,18 @@ function EventDetailInner() {
         <div ref={endRef} />
       </section>
 
+      {isFinalized && (
+        <div className="flex justify-center">
+          <button
+            disabled={busy}
+            className="border border-gray-400 px-3 py-1 rounded text-xs text-gray-700 hover:bg-gray-100"
+            onClick={reopenChat}
+          >
+            Reopen chat
+          </button>
+        </div>
+      )}
+
       <div className="flex gap-2 mt-2 sticky bottom-0 bg-white pt-2">
         <input
           className="border p-2 rounded flex-1 text-sm"
@@ -344,7 +418,6 @@ function EventDetailInner() {
         </a>
       </header>
 
-      {/* Mobile tabs */}
       <div className="flex md:hidden border-b">
         <button
           className={`flex-1 py-2 text-sm font-medium ${
@@ -364,7 +437,6 @@ function EventDetailInner() {
         </button>
       </div>
 
-      {/* Desktop dual panel */}
       <div className="hidden md:grid md:grid-cols-2 gap-6">
         <div>
           <h2 className="text-sm font-semibold mb-2">Chat</h2>
@@ -376,7 +448,6 @@ function EventDetailInner() {
         </div>
       </div>
 
-      {/* Mobile single panel */}
       <div className="md:hidden">
         {tab === "chat" ? chatPanel : briefPanel}
       </div>
