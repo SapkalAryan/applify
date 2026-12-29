@@ -1,8 +1,9 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Any
 
 from app.db import get_session
 from app.models.event import Event
@@ -12,13 +13,31 @@ from app.services.crawler import crawl_event_site
 from app.services.extractor import extract_event_info
 from app.utils.url_utils import is_valid_url, normalize_url
 
-
 router = APIRouter(prefix="/events", tags=["events"])
 
 
 class CreateEventRequest(BaseModel):
     url: str = ""
     raw_text: str | None = None
+
+
+class BriefEditBody(BaseModel):
+    path: str
+    value: Any
+
+
+class StatusBody(BaseModel):
+    status: str
+
+
+def _ensure_brief_url(brief: dict | None, source_url: str | None) -> dict:
+    b = dict(brief or {})
+    if source_url and source_url != "pasted-text":
+        if not b.get("source_url"):
+            b["source_url"] = source_url
+        if not b.get("url"):
+            b["url"] = source_url
+    return b
 
 
 @router.post("")
@@ -59,14 +78,19 @@ async def create_event(
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
+    brief = _ensure_brief_url(extracted["brief_json"], source_label)
+    extracted["brief_json"] = brief
+
     name = (
-        extracted["brief_json"].get("event_name")
-        or extracted["brief_json"].get("name")
-        or extracted["brief_json"].get("title")
+        brief.get("event_name")
+        or brief.get("name")
+        or brief.get("title")
         or source_label
     )
-    event_type = extracted["brief_json"].get("event_type") or "other"
-    if str(event_type).lower() in ("none", "null", ""):
+
+    raw_type = brief.get("event_type") or brief.get("type") or ""
+    event_type = str(raw_type).strip().lower()
+    if not event_type or event_type in ("none", "null"):
         event_type = "other"
 
     event = Event(
@@ -75,7 +99,7 @@ async def create_event(
         type=str(event_type)[:50],
         status="todo",
         source_url=source_label[:2000],
-        brief_json=extracted["brief_json"],
+        brief_json=brief,
         brief_sources={},
         workflow_json=extracted["workflow_json"],
         dates=extracted["dates"],
@@ -93,6 +117,7 @@ async def create_event(
         "brief_json": event.brief_json,
         "workflow_json": event.workflow_json,
         "dates": event.dates,
+        "created_at": event.created_at.isoformat() if event.created_at else None,
     }
 
 
@@ -113,6 +138,7 @@ async def list_events(
             "status": e.status,
             "source_url": e.source_url,
             "dates": e.dates,
+            "created_at": e.created_at.isoformat() if e.created_at else None,
         }
         for e in events
     ]
@@ -130,21 +156,21 @@ async def get_event(
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+
+    brief = _ensure_brief_url(event.brief_json, event.source_url)
+
     return {
         "id": event.id,
         "name": event.name,
         "type": event.type,
         "status": event.status,
         "source_url": event.source_url,
-        "brief_json": event.brief_json,
+        "brief_json": brief,
         "brief_sources": event.brief_sources,
         "workflow_json": event.workflow_json,
         "dates": event.dates,
+        "created_at": event.created_at.isoformat() if event.created_at else None,
     }
-    
-class BriefEditBody(BaseModel):
-    path: str
-    value: Any
 
 
 @router.patch("/{event_id}/brief")
@@ -187,7 +213,32 @@ async def edit_brief(
         "brief_json": event.brief_json,
         "brief_sources": event.brief_sources,
     }
-    
+
+
+@router.patch("/{event_id}/status")
+async def update_status(
+    event_id: str,
+    body: StatusBody,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    allowed = {"todo", "applied", "in_progress", "completed", "expired", "archived"}
+    if body.status not in allowed:
+        raise HTTPException(status_code=400, detail="Invalid status")
+
+    result = await session.execute(
+        select(Event).where(Event.id == event_id, Event.user_id == user.id)
+    )
+    event = result.scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    event.status = body.status
+    await session.commit()
+    await session.refresh(event)
+    return {"id": event.id, "status": event.status}
+
+
 @router.delete("/{event_id}")
 async def delete_event(
     event_id: str,
@@ -204,30 +255,3 @@ async def delete_event(
     await session.delete(event)
     await session.commit()
     return {"deleted": True}
-
-class StatusBody(BaseModel):
-    status: str
-
-
-@router.patch("/{event_id}/status")
-async def update_status(
-    event_id: str,
-    body: StatusBody,
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-):
-    allowed = {"todo", "applied", "in_progress", "completed", "expired"}
-    if body.status not in allowed:
-        raise HTTPException(status_code=400, detail="Invalid status")
-
-    result = await session.execute(
-        select(Event).where(Event.id == event_id, Event.user_id == user.id)
-    )
-    event = result.scalar_one_or_none()
-    if not event:
-        raise HTTPException(status_code=404, detail="Event not found")
-
-    event.status = body.status
-    await session.commit()
-    await session.refresh(event)
-    return {"id": event.id, "status": event.status}

@@ -72,7 +72,6 @@ export default function RecursiveBrief({
   }
 
   if (typeof data === "object") {
-    // Vault ref special shape
     if ("__vault_ref__" in data) {
       return (
         <div className="text-sm flex items-center gap-2">
@@ -84,6 +83,19 @@ export default function RecursiveBrief({
           </span>
           <span className="text-xs text-gray-400">
             Unmask available in Vault phase
+          </span>
+        </div>
+      );
+    }
+
+    if ("masked" in data && !("__vault_ref__" in data)) {
+      return (
+        <div className="text-sm flex items-center gap-2">
+          <span className="font-mono bg-gray-200 px-2 py-0.5 rounded">
+            {data.masked || "******"}
+          </span>
+          <span className="text-xs text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+            Masked
           </span>
         </div>
       );
@@ -152,6 +164,7 @@ function Leaf({
   const [busy, setBusy] = useState(false);
 
   const badge = source ? badgeLabel(source) : null;
+  const isUrl = typeof value === "string" && /^https?:\/\//i.test(value);
 
   async function save() {
     if (!onEdit || !path) return;
@@ -194,7 +207,18 @@ function Leaf({
         </>
       ) : (
         <>
-          <span className="wrap-break-word">{String(value)}</span>
+          {isUrl ? (
+            <a
+              href={String(value)}
+              target="_blank"
+              rel="noreferrer"
+              className="break-all underline text-blue-700"
+            >
+              {String(value)}
+            </a>
+          ) : (
+            <span className="wrap-break-word">{String(value)}</span>
+          )}
           {badge}
           {onEdit && path && (
             <button

@@ -4,54 +4,83 @@ import { useEffect, useMemo, useState } from "react";
 import AuthGuard from "./components/AuthGuard";
 import { apiFetch } from "./lib/api";
 
-type TimelineItem = {
-  eventId: string;
-  eventName: string;
-  eventType: string;
-  eventStatus: string;
+type Milestone = {
   label: string;
   kind: string;
   datetime: string;
+  t: number;
 };
 
 const ACTIVE_STATUSES = new Set(["todo", "applied", "in_progress"]);
 
-function eventLatestTime(ev: any): number {
+function buildMilestones(ev: any): Milestone[] {
   const dates = Array.isArray(ev.dates) ? ev.dates : [];
-  let latest = 0;
+  const out: Milestone[] = [];
   for (const d of dates) {
     if (!d?.datetime) continue;
     const t = new Date(d.datetime).getTime();
-    if (!Number.isNaN(t) && t > latest) latest = t;
+    if (Number.isNaN(t)) continue;
+    out.push({
+      label: (d.label || d.kind || "Event").toString(),
+      kind: (d.kind || "event").toString().toLowerCase(),
+      datetime: d.datetime,
+      t,
+    });
   }
-  return latest;
+  out.sort((a, b) => a.t - b.t);
+  return out;
 }
 
-function eventIsEffectivelyActive(ev: any): boolean {
+function latestMilestoneTime(ev: any): number {
+  const ms = buildMilestones(ev);
+  return ms.length ? ms[ms.length - 1].t : 0;
+}
+
+function isEffectivelyActive(ev: any): boolean {
   const status = (ev.status || "").toLowerCase();
-  if (status === "completed" || status === "expired") return false;
+  if (status === "completed" || status === "expired" || status === "archived") {
+    return false;
+  }
   if (!ACTIVE_STATUSES.has(status)) return false;
-  const latest = eventLatestTime(ev);
+  const latest = latestMilestoneTime(ev);
   if (latest > 0 && latest < Date.now()) return false;
   return true;
 }
 
-function relativeTime(iso: string): string {
-  const t = new Date(iso).getTime();
-  const now = Date.now();
-  const diff = t - now;
+function relativeTime(ts: number): string {
+  const diff = ts - Date.now();
   const abs = Math.abs(diff);
   const day = 24 * 3600 * 1000;
   if (abs < 3600 * 1000) {
     const mins = Math.round(abs / 60000);
-    return diff >= 0 ? `in ${mins} min` : `${mins} min ago`;
+    return diff >= 0 ? `in ${mins}m` : `${mins}m ago`;
   }
   if (abs < day) {
     const hrs = Math.round(abs / 3600000);
-    return diff >= 0 ? `in ${hrs} h` : `${hrs} h ago`;
+    return diff >= 0 ? `in ${hrs}h` : `${hrs}h ago`;
   }
   const days = Math.round(abs / day);
-  return diff >= 0 ? `in ${days} d` : `${days} d ago`;
+  return diff >= 0 ? `in ${days}d` : `${days}d ago`;
+}
+
+function urgencyDot(ts: number): string {
+  const diff = ts - Date.now();
+  if (diff < 0) return "bg-red-500";
+  if (diff < 3 * 24 * 3600 * 1000) return "bg-amber-500";
+  return "bg-blue-500";
+}
+
+function pickPrimaryMilestone(ms: Milestone[]): Milestone | null {
+  if (!ms.length) return null;
+  const now = Date.now();
+  const upcoming = ms.find((m) => m.t >= now);
+  return upcoming || ms[ms.length - 1];
+}
+
+function statusLabel(status: string): string {
+  const s = (status || "").toLowerCase();
+  if (!s) return "todo";
+  return s.replace("_", " ");
 }
 
 export default function HomePage() {
@@ -118,9 +147,31 @@ export default function HomePage() {
     }
   }
 
+  async function toggleArchive(eventId: string, currentStatus: string) {
+    const target = currentStatus === "archived" ? "todo" : "archived";
+    try {
+      await apiFetch(`/events/${eventId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: target }),
+      });
+      await loadEvents();
+    } catch (e: any) {
+      setError(e.message || "failed to update status");
+    }
+  }
+
+  const dynamicTypes = useMemo(() => {
+    const set = new Set<string>();
+    for (const ev of events) {
+      const t = (ev.type || "other").toLowerCase().trim();
+      if (t) set.add(t);
+    }
+    return ["all", ...Array.from(set).sort()];
+  }, [events]);
+
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
-      const active = eventIsEffectivelyActive(ev);
+      const active = isEffectivelyActive(ev);
       if (!showCompleted && !active) return false;
       if (
         typeFilter !== "all" &&
@@ -132,30 +183,22 @@ export default function HomePage() {
     });
   }, [events, showCompleted, typeFilter]);
 
-  const timelineItems: TimelineItem[] = useMemo(() => {
-    const items: TimelineItem[] = [];
-    for (const ev of filteredEvents) {
-      const dates = Array.isArray(ev.dates) ? ev.dates : [];
-      for (const d of dates) {
-        if (!d || !d.datetime) continue;
-        items.push({
-          eventId: ev.id,
-          eventName: ev.name,
-          eventType: ev.type || "other",
-          eventStatus: ev.status,
-          label: d.label || d.kind || "Event",
-          kind: d.kind || "event",
-          datetime: d.datetime,
-        });
-      }
-    }
-    items.sort(
-      (a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime()
-    );
-    return items;
-  }, [filteredEvents]);
+  const eventCards = useMemo(() => {
+    const cards = filteredEvents.map((ev) => {
+      const ms = buildMilestones(ev);
+      const primary = pickPrimaryMilestone(ms);
+      const upcoming = ms.filter((m) => m.t >= Date.now());
+      const extraCount = Math.max(0, upcoming.length - (primary ? 1 : 0));
+      return { ev, ms, primary, extraCount };
+    });
 
-  const typeChips = ["all", "internship", "hackathon", "job", "other"];
+    cards.sort((a, b) => {
+      const ta = a.primary ? a.primary.t : Number.MAX_SAFE_INTEGER;
+      const tb = b.primary ? b.primary.t : Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    });
+    return cards;
+  }, [filteredEvents]);
 
   return (
     <AuthGuard>
@@ -213,7 +256,7 @@ export default function HomePage() {
 
         <div className="flex flex-wrap items-center gap-2 justify-between">
           <div className="flex flex-wrap gap-1.5">
-            {typeChips.map((t) => (
+            {dynamicTypes.map((t) => (
               <button
                 key={t}
                 onClick={() => setTypeFilter(t)}
@@ -234,7 +277,7 @@ export default function HomePage() {
               checked={showCompleted}
               onChange={(e) => setShowCompleted(e.target.checked)}
             />
-            Show completed / expired
+            Show completed / expired / archived
           </label>
         </div>
 
@@ -246,73 +289,99 @@ export default function HomePage() {
 
         {loading ? (
           <p className="text-sm text-gray-500">Loading timeline...</p>
-        ) : timelineItems.length === 0 ? (
+        ) : eventCards.length === 0 ? (
           <p className="text-sm text-gray-500 border border-dashed border-gray-300 p-6 rounded text-center">
             No upcoming dates for active events. Use Quick Add to add one.
           </p>
         ) : (
           <section className="flex flex-col gap-2">
-            {timelineItems.map((item, idx) => {
-              const dt = new Date(item.datetime);
-              const isPast = dt.getTime() < Date.now();
-              const isSoon =
-                !isPast && dt.getTime() - Date.now() < 3 * 24 * 3600 * 1000;
-              const rel = relativeTime(item.datetime);
+            {eventCards.map(({ ev, primary, extraCount }) => {
+              const dt = primary ? new Date(primary.datetime) : null;
+              const rel = primary ? relativeTime(primary.t) : "";
+              const added = ev.created_at
+                ? new Date(ev.created_at).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })
+                : null;
+              const isArchived = (ev.status || "").toLowerCase() === "archived";
 
               return (
                 <div
-                  key={`${item.eventId}-${idx}`}
+                  key={ev.id}
                   className={`border rounded p-3 flex items-center justify-between gap-3 ${
-                    isPast
+                    isArchived
                       ? "border-gray-200 bg-gray-50 text-gray-500"
-                      : isSoon
-                      ? "border-amber-400 bg-amber-50"
-                      : "border-gray-300"
+                      : "border-gray-300 bg-white hover:bg-gray-50"
                   }`}
                 >
                   <a
-                    href={`/events/${item.eventId}`}
-                    className="flex-1 flex items-center justify-between gap-3 hover:opacity-80"
+                    href={`/events/${ev.id}`}
+                    className="flex-1 flex items-center justify-between gap-3 min-w-0"
                   >
-                    <div className="flex flex-col gap-1">
-                      <span className="font-semibold text-sm">
-                        {item.eventName}
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <span className="font-semibold text-sm truncate">
+                        {ev.name}
                       </span>
                       <span className="text-xs text-gray-600 flex items-center gap-1.5 flex-wrap">
                         <span className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-800 capitalize">
-                          {item.eventType}
+                          {(ev.type || "other").toLowerCase()}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 capitalize">
-                          {item.eventStatus.replace("_", " ")}
+                          {statusLabel(ev.status)}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 capitalize">
-                          {item.kind}
-                        </span>
+                        {added && (
+                          <span className="text-[11px] text-gray-500">
+                            Added {added}
+                          </span>
+                        )}
                       </span>
+                      {primary && (
+                        <span className="text-[11px] text-gray-600 truncate">
+                          Next: <span className="font-medium">{primary.label}</span>
+                          {extraCount > 0 && (
+                            <span className="text-gray-400"> · +{extraCount} more</span>
+                          )}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-right text-xs whitespace-nowrap">
-                      <div className="font-mono font-medium">
-                        {dt.toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
+
+                    {dt && primary && (
+                      <div className="text-right text-xs whitespace-nowrap flex flex-col items-end gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`inline-block w-2 h-2 rounded-full ${urgencyDot(
+                              primary.t
+                            )}`}
+                          />
+                          <span className="font-mono font-medium">
+                            {dt.toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                        </div>
+                        <div className="text-gray-500">{rel}</div>
                       </div>
-                      <div className="text-gray-500">
-                        {dt.toLocaleTimeString(undefined, {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}{" "}
-                        · {rel}
-                      </div>
-                    </div>
+                    )}
                   </a>
-                  <button
-                    className="text-xs border border-red-300 text-red-700 px-2 py-1 rounded hover:bg-red-50"
-                    onClick={() => deleteEvent(item.eventId, item.eventName)}
-                  >
-                    Delete
-                  </button>
+
+                  <div className="flex flex-col gap-1">
+                    <button
+                      className="text-xs border border-gray-300 text-gray-700 px-2 py-1 rounded hover:bg-gray-100"
+                      onClick={() => toggleArchive(ev.id, (ev.status || "").toLowerCase())}
+                    >
+                      {isArchived ? "Unarchive" : "Archive"}
+                    </button>
+                    <button
+                      className="text-xs border border-red-300 text-red-700 px-2 py-1 rounded hover:bg-red-50"
+                      onClick={() => deleteEvent(ev.id, ev.name)}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               );
             })}
