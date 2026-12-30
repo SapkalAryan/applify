@@ -19,7 +19,7 @@
 - ✅ M1.2 Crawler: Crawl4AI + Playwright + subpage filtering
 - ✅ M1.3 Universal extractor: free-form brief + workflow + dates
 - ✅ M1.4 Frontend test page for URL + raw text
-- ✅ M1.5 Prompt hardening: null-when-unknown, grounding, event_type enum
+- ✅ M1.5 Prompt hardening: null-when-unknown, grounding, dynamic event_type
 
 ## Phase 2 — Auth, Users, Account Creation (✅ DONE)
 - ✅ M2.1 User table, Argon2/bcrypt hashing, signup/login, session tokens
@@ -44,14 +44,14 @@
 - ✅ M3.12 Finalization announcement, read-only lock, Reopen flow
 - ✅ M3.13 Inline edit of any answered container (switch credential or free text) without touching other containers
 
-## Phase 4 — App Shell (🚧 NEXT)
-- ⬜ M4.1 App shell: nav (Home / Events / Profile), auth guard
-- ⬜ M4.2 Home timeline from `dates[]`, active only, toggle for completed/expired, filter chips
-- ⬜ M4.3 Events list with search; open dual-panel Chat + Brief (tabs on mobile)
-- ⬜ M4.4 Event actions: status change, archive, delete, Reopen Chat
-- ⬜ M4.5 Profile v2: default email list, notification preferences, data export, delete account
-- ⬜ M4.6 Auto-archive 5 days after expiry with notification
-- ⬜ M4.7 Locked Section in Profile: APIN gate, Credential Profiles CRUD, auto-lock on navigation, frequent-field suggestions
+## Phase 4 — App Shell (🚧 IN PROGRESS)
+- ✅ M4.1 App shell: nav (Home / Events / Profile), auth guard, shared `AppNav`
+- ✅ M4.2 Home timeline from `dates[]`, active only, toggle for completed/expired/archived, dynamic type filter chips, one-card-per-event layout, Quick Add
+- ✅ M4.3 Events page: list with search, dynamic type/status filters, archived toggle
+- ✅ M4.4 Event actions: inline status change, archive/unarchive, delete, open dual-panel Chat + Brief
+- ✅ M4.5 Profile v2: default email list, quiet hours, data export, delete account, injected default email options into chat
+- 🚧 M4.6 Auto-archive 5 days after expiry with notification
+- 🚧 M4.7 Locked Section in Profile: APIN gate, Credential Profiles CRUD, auto-lock on navigation, frequent-field suggestions
 
 ## Phase 5 — Chat Images & Vision (⬜ PENDING)
 - ⬜ M5.1 `Attachment` table + R2 integration

@@ -391,3 +391,12 @@ async def delete_account(
     await session.delete(user)
     await session.commit()
     return {"deleted": True}
+
+@router.get("/vault-info")
+async def vault_info(
+    user: User = Depends(get_current_user),
+):
+    return {
+        "vault_pin_salt": user.vault_pin_salt,
+        "apin_verifier": user.apin_verifier,
+    }

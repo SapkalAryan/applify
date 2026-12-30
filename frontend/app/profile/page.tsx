@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import AuthGuard from "../components/AuthGuard";
 import { apiFetch, setToken } from "../../lib/api";
 import { deriveApinVerifier, randomHex } from "../../lib/crypto";
+import LockedSection from "../components/LockedSection";
+
 
 function ProfileInner() {
   const [me, setMe] = useState<any>(null);
@@ -268,6 +270,8 @@ function ProfileInner() {
           />
         </div>
       </section>
+
+      <LockedSection />      
 
       <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Data</h2>
