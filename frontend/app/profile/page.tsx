@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import AuthGuard from "../components/AuthGuard";
-import { apiFetch, setToken } from "../../lib/api";
-import { deriveApinVerifier, randomHex } from "../../lib/crypto";
+import { apiFetch, setToken } from "../lib/api";
+import { deriveApinVerifier, randomHex } from "../lib/crypto";
 import LockedSection from "../components/LockedSection";
 
 
