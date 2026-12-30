@@ -16,12 +16,14 @@ class CredentialProfile(Base):
     user_id: Mapped[str] = mapped_column(String(36), index=True)
 
     label: Mapped[str] = mapped_column(String(255))
-    kind: Mapped[str] = mapped_column(String(50))  # email | password | username | phone | api_key | custom
+    kind: Mapped[str] = mapped_column(String(50))
 
     ciphertext: Mapped[str] = mapped_column(Text)
     encrypted_dek: Mapped[str] = mapped_column(Text)
     iv: Mapped[str] = mapped_column(String(64))
     auth_tag: Mapped[str] = mapped_column(String(64))
+    dek_iv: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    dek_auth_tag: Mapped[str | None] = mapped_column(String(64), nullable=True)
     masked_hint: Mapped[str] = mapped_column(String(255))
 
     created_at: Mapped[datetime] = mapped_column(

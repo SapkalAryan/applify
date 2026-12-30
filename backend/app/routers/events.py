@@ -40,6 +40,35 @@ def _ensure_brief_url(brief: dict | None, source_url: str | None) -> dict:
     return b
 
 
+def _maybe_auto_archive_event(ev: Event) -> bool:
+    status = (ev.status or "").lower()
+    if status not in ("todo", "applied", "in_progress"):
+        return False
+    dates = ev.dates or []
+    latest = 0
+    for d in dates:
+        if not isinstance(d, dict) or not d.get("datetime"):
+            continue
+        try:
+            from datetime import datetime
+
+            dt = datetime.fromisoformat(
+                str(d["datetime"]).replace("Z", "+00:00")
+            )
+            ts = dt.timestamp()
+            if ts > latest:
+                latest = ts
+        except Exception:
+            continue
+    if latest == 0:
+        return False
+    five_days = 5 * 24 * 3600
+    if latest + five_days < __import__("time").time():
+        ev.status = "archived"
+        return True
+    return False
+
+
 @router.post("")
 async def create_event(
     body: CreateEventRequest,
@@ -121,39 +150,15 @@ async def create_event(
     }
 
 
-def _maybe_auto_archive_event(ev: Event) -> bool:
-    status = (ev.status or "").lower()
-    if status not in ("todo", "applied", "in_progress"):
-        return False
-    dates = ev.dates or []
-    latest = 0
-    for d in dates:
-        if not isinstance(d, dict) or not d.get("datetime"):
-            continue
-        try:
-            from datetime import datetime, timezone
-            dt = datetime.fromisoformat(str(d["datetime"]).replace("Z", "+00:00"))
-            ts = dt.timestamp()
-            if ts > latest:
-                latest = ts
-        except Exception:
-            continue
-    if latest == 0:
-        return False
-    five_days = 5 * 24 * 3600
-    if latest + five_days < __import__("time").time():
-        ev.status = "archived"
-        return True
-    return False
-
-
 @router.get("")
 async def list_events(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(
-        select(Event).where(Event.user_id == user.id).order_by(Event.created_at.desc())
+        select(Event)
+        .where(Event.user_id == user.id)
+        .order_by(Event.created_at.desc())
     )
     events = list(result.scalars().all())
 
@@ -235,6 +240,14 @@ async def edit_brief(
         cur = cur[p]
     cur[parts[-1]] = body.value
 
+    if isinstance(brief.get("_pending_vault"), dict):
+        pending = dict(brief["_pending_vault"])
+        pending.pop(body.path, None)
+        if pending:
+            brief["_pending_vault"] = pending
+        else:
+            brief.pop("_pending_vault", None)
+
     sources[body.path] = "manual_edit"
     event.brief_json = brief
     event.brief_sources = sources
@@ -256,7 +269,14 @@ async def update_status(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    allowed = {"todo", "applied", "in_progress", "completed", "expired", "archived"}
+    allowed = {
+        "todo",
+        "applied",
+        "in_progress",
+        "completed",
+        "expired",
+        "archived",
+    }
     if body.status not in allowed:
         raise HTTPException(status_code=400, detail="Invalid status")
 

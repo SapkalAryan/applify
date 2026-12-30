@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { apiFetch } from "../lib/api";
+import UnmaskDialog from "./UnmaskDialog";
 
 type Props = {
   data: any;
@@ -15,6 +17,8 @@ export default function RecursiveBrief({
   pathPrefix = "",
   onEdit,
 }: Props) {
+  const [unmaskEntry, setUnmaskEntry] = useState<any | null>(null);
+
   if (data === null || data === undefined) {
     return (
       <div className="text-sm text-gray-500 italic py-1">
@@ -74,17 +78,38 @@ export default function RecursiveBrief({
   if (typeof data === "object") {
     if ("__vault_ref__" in data) {
       return (
-        <div className="text-sm flex items-center gap-2">
-          <span className="font-mono bg-gray-200 px-2 py-0.5 rounded">
-            {data.masked || "******"}
-          </span>
-          <span className="text-xs text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
-            Vault
-          </span>
-          <span className="text-xs text-gray-400">
-            Unmask available in Vault phase
-          </span>
-        </div>
+        <>
+          <div className="text-sm flex items-center gap-2">
+            <span className="font-mono bg-gray-200 px-2 py-0.5 rounded">
+              {data.masked || "******"}
+            </span>
+            <span className="text-xs text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+              Vault
+            </span>
+            <button
+              className="text-xs border border-gray-400 px-2 py-0.5 rounded hover:bg-gray-100"
+              onClick={async () => {
+                try {
+                  const entry = await apiFetch<any>(
+                    `/vault/${data.__vault_ref__}`
+                  );
+                  setUnmaskEntry(entry);
+                } catch (e: any) {
+                  alert(e.message || "failed to load vault entry");
+                }
+              }}
+            >
+              Unmask
+            </button>
+          </div>
+          {unmaskEntry && (
+            <UnmaskDialog
+              open={true}
+              onClose={() => setUnmaskEntry(null)}
+              entry={unmaskEntry}
+            />
+          )}
+        </>
       );
     }
 
@@ -217,7 +242,7 @@ function Leaf({
               {String(value)}
             </a>
           ) : (
-            <span className="wrap-break-word">{String(value)}</span>
+            <span className="break-words">{String(value)}</span>
           )}
           {badge}
           {onEdit && path && (
@@ -244,14 +269,20 @@ function badgeLabel(source: string) {
     manual_edit: { label: "Edited", cls: "bg-purple-100 text-purple-800" },
     vault_ref: { label: "Vault", cls: "bg-amber-100 text-amber-800" },
     masked_manual: { label: "Masked", cls: "bg-amber-100 text-amber-800" },
+    vision_extracted: { label: "Vision", cls: "bg-blue-100 text-blue-800" },
     pending_vault_confirm: {
       label: "Pending Vault",
       cls: "bg-amber-100 text-amber-800",
     },
-    vision_extracted: { label: "Vision", cls: "bg-blue-100 text-blue-800" },
-    pending_vault_confirm_vision: { label: "Pending Vault", cls: "bg-amber-100 text-amber-800" },
+    pending_vault_confirm_vision: {
+      label: "Pending Vault",
+      cls: "bg-amber-100 text-amber-800",
+    },
   };
-  const entry = map[source] || { label: source, cls: "bg-gray-100 text-gray-700" };
+  const entry = map[source] || {
+    label: source,
+    cls: "bg-gray-100 text-gray-700",
+  };
   return (
     <span className={`text-[10px] px-1.5 py-0.5 rounded ${entry.cls}`}>
       {entry.label}

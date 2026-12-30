@@ -26,6 +26,8 @@ class VaultEntry(Base):
     encrypted_dek: Mapped[str] = mapped_column(Text)
     iv: Mapped[str] = mapped_column(String(64))
     auth_tag: Mapped[str] = mapped_column(String(64))
+    dek_iv: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    dek_auth_tag: Mapped[str | None] = mapped_column(String(64), nullable=True)
     masked_hint: Mapped[str] = mapped_column(String(255))
 
     created_at: Mapped[datetime] = mapped_column(

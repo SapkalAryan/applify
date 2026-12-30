@@ -20,6 +20,8 @@ class CredentialCreate(BaseModel):
     encrypted_dek: str
     iv: str
     auth_tag: str
+    dek_iv: str | None = None
+    dek_auth_tag: str | None = None
     masked_hint: str
 
 
@@ -30,6 +32,8 @@ class CredentialUpdate(BaseModel):
     encrypted_dek: str | None = None
     iv: str | None = None
     auth_tag: str | None = None
+    dek_iv: str | None = None
+    dek_auth_tag: str | None = None
     masked_hint: str | None = None
 
 
@@ -42,6 +46,8 @@ def _serialize(c: CredentialProfile) -> dict:
         "encrypted_dek": c.encrypted_dek,
         "iv": c.iv,
         "auth_tag": c.auth_tag,
+        "dek_iv": c.dek_iv,
+        "dek_auth_tag": c.dek_auth_tag,
         "masked_hint": c.masked_hint,
         "created_at": c.created_at.isoformat() if c.created_at else None,
         "updated_at": c.updated_at.isoformat() if c.updated_at else None,
@@ -79,6 +85,8 @@ async def create_credential(
         encrypted_dek=body.encrypted_dek,
         iv=body.iv,
         auth_tag=body.auth_tag,
+        dek_iv=body.dek_iv,
+        dek_auth_tag=body.dek_auth_tag,
         masked_hint=body.masked_hint,
     )
     session.add(item)
@@ -114,6 +122,8 @@ async def update_credential(
         "encrypted_dek",
         "iv",
         "auth_tag",
+        "dek_iv",
+        "dek_auth_tag",
         "masked_hint",
     ):
         val = getattr(body, field)

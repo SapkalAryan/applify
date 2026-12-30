@@ -2,10 +2,15 @@
 
 import { useEffect, useState } from "react";
 import AuthGuard from "../components/AuthGuard";
-import { apiFetch, setToken } from "../lib/api";
-import { deriveApinVerifier, randomHex } from "../lib/crypto";
 import LockedSection from "../components/LockedSection";
-
+import { apiFetch, setToken } from "../lib/api";
+import {
+  decryptDekWithKek,
+  deriveApinVerifier,
+  deriveKek,
+  encryptDekWithKek,
+  randomHex,
+} from "../lib/crypto";
 
 function ProfileInner() {
   const [me, setMe] = useState<any>(null);
@@ -23,6 +28,7 @@ function ProfileInner() {
   const [pwDevCode, setPwDevCode] = useState<string | null>(null);
 
   // Change APIN
+  const [pinOld, setPinOld] = useState("");
   const [pinCode, setPinCode] = useState("");
   const [pinNew, setPinNew] = useState("");
   const [pinNew2, setPinNew2] = useState("");
@@ -123,7 +129,6 @@ function ProfileInner() {
     }
   }
 
-  // --- Change password ---
   async function requestPwCode() {
     setPwMsg("");
     try {
@@ -154,7 +159,6 @@ function ProfileInner() {
     }
   }
 
-  // --- Change APIN ---
   async function requestPinCode() {
     setPinMsg("");
     try {
@@ -173,25 +177,90 @@ function ProfileInner() {
     setPinMsg("");
     if (pinNew.length < 6) return setPinMsg("APIN must be at least 6 digits");
     if (pinNew !== pinNew2) return setPinMsg("APIN entries do not match");
+    if (pinOld.length < 6) return setPinMsg("Enter current APIN");
 
     try {
-      const new_vault_pin_salt = randomHex(16);
-      const new_apin_verifier = await deriveApinVerifier(
-        pinNew,
-        new_vault_pin_salt
-      );
+      const info = await apiFetch<{
+        vault_pin_salt: string | null;
+        apin_verifier: string | null;
+      }>("/auth/vault-info");
+      if (!info.vault_pin_salt || !info.apin_verifier) {
+        throw new Error("Vault not initialized");
+      }
+      const oldVerifier = await deriveApinVerifier(pinOld, info.vault_pin_salt);
+      if (oldVerifier !== info.apin_verifier) {
+        throw new Error("Incorrect current APIN");
+      }
+
+      const oldKek = await deriveKek(pinOld, info.vault_pin_salt);
+      const newSalt = randomHex(16);
+      const newVerifier = await deriveApinVerifier(pinNew, newSalt);
+      const newKek = await deriveKek(pinNew, newSalt);
+
+      const events = await apiFetch<any[]>("/events");
+      for (const ev of events) {
+        const entries = await apiFetch<any[]>(`/events/${ev.id}/vault`);
+        for (const entry of entries) {
+          try {
+            const dekHex = await decryptDekWithKek(
+              entry.encrypted_dek,
+              entry.dek_iv || entry.iv,
+              entry.dek_auth_tag || entry.auth_tag,
+              oldKek
+            );
+            const rewrapped = await encryptDekWithKek(dekHex, newKek);
+            await apiFetch(`/vault/${entry.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                encrypted_dek: rewrapped.encryptedDek,
+                dek_iv: rewrapped.iv,
+                dek_auth_tag: rewrapped.authTag,
+              }),
+            });
+          } catch {
+            // Skip legacy entries that were not encrypted with APIN
+          }
+        }
+      }
+
+      const creds = await apiFetch<any[]>("/credentials");
+      for (const c of creds) {
+        if (!c.encrypted_dek) continue;
+        try {
+          const dekHex = await decryptDekWithKek(
+            c.encrypted_dek,
+            c.dek_iv || c.iv,
+            c.dek_auth_tag || c.auth_tag,
+            oldKek
+          );
+          const rewrapped = await encryptDekWithKek(dekHex, newKek);
+          await apiFetch(`/credentials/${c.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              encrypted_dek: rewrapped.encryptedDek,
+              dek_iv: rewrapped.iv,
+              dek_auth_tag: rewrapped.authTag,
+            }),
+          });
+        } catch {
+          // Skip legacy credentials
+        }
+      }
+
       await apiFetch("/auth/change-apin", {
         method: "POST",
         body: JSON.stringify({
           code: pinCode,
-          new_vault_pin_salt,
-          new_apin_verifier,
+          new_vault_pin_salt: newSalt,
+          new_apin_verifier: newVerifier,
         }),
       });
-      setPinMsg("APIN changed.");
+
+      setPinMsg("APIN changed and vault re-encrypted.");
       setPinCode("");
       setPinNew("");
       setPinNew2("");
+      setPinOld("");
       setPinDevCode(null);
     } catch (e: any) {
       setPinMsg(e.message || "Failed to change APIN");
@@ -271,7 +340,7 @@ function ProfileInner() {
         </div>
       </section>
 
-      <LockedSection />      
+      <LockedSection />
 
       <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Data</h2>
@@ -346,6 +415,14 @@ function ProfileInner() {
         />
         <input
           className="border border-gray-400 p-2 rounded"
+          placeholder="Current APIN"
+          type="password"
+          inputMode="numeric"
+          value={pinOld}
+          onChange={(e) => setPinOld(e.target.value.replace(/\D/g, ""))}
+        />
+        <input
+          className="border border-gray-400 p-2 rounded"
           placeholder="New APIN (6+ digits)"
           type="password"
           inputMode="numeric"
@@ -363,7 +440,7 @@ function ProfileInner() {
         <button
           className="bg-black text-white p-2 rounded disabled:opacity-50"
           onClick={submitPinChange}
-          disabled={!pinCode || !pinNew || !pinNew2}
+          disabled={!pinCode || !pinNew || !pinNew2 || !pinOld}
         >
           2. Change APIN
         </button>

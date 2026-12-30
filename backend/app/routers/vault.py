@@ -19,6 +19,8 @@ class VaultCreateBody(BaseModel):
     encrypted_dek: str
     iv: str
     auth_tag: str
+    dek_iv: str | None = None
+    dek_auth_tag: str | None = None
     masked_hint: str
 
 
@@ -27,6 +29,8 @@ class VaultUpdateBody(BaseModel):
     encrypted_dek: str | None = None
     iv: str | None = None
     auth_tag: str | None = None
+    dek_iv: str | None = None
+    dek_auth_tag: str | None = None
     masked_hint: str | None = None
 
 
@@ -39,6 +43,8 @@ def _serialize(v: VaultEntry) -> dict:
         "encrypted_dek": v.encrypted_dek,
         "iv": v.iv,
         "auth_tag": v.auth_tag,
+        "dek_iv": v.dek_iv,
+        "dek_auth_tag": v.dek_auth_tag,
         "masked_hint": v.masked_hint,
         "created_at": v.created_at.isoformat() if v.created_at else None,
         "updated_at": v.updated_at.isoformat() if v.updated_at else None,
@@ -66,6 +72,23 @@ async def list_event_vault(
     return [_serialize(v) for v in items]
 
 
+@router.get("/vault/{vault_id}")
+async def get_vault_entry(
+    vault_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(VaultEntry).where(
+            VaultEntry.id == vault_id, VaultEntry.user_id == user.id
+        )
+    )
+    entry = result.scalar_one_or_none()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Vault entry not found")
+    return _serialize(entry)
+
+
 @router.post("/vault")
 async def create_vault_entry(
     body: VaultCreateBody,
@@ -87,6 +110,8 @@ async def create_vault_entry(
         encrypted_dek=body.encrypted_dek,
         iv=body.iv,
         auth_tag=body.auth_tag,
+        dek_iv=body.dek_iv,
+        dek_auth_tag=body.dek_auth_tag,
         masked_hint=body.masked_hint,
     )
     session.add(entry)
@@ -111,7 +136,15 @@ async def update_vault_entry(
     if not entry:
         raise HTTPException(status_code=404, detail="Vault entry not found")
 
-    for field in ("ciphertext", "encrypted_dek", "iv", "auth_tag", "masked_hint"):
+    for field in (
+        "ciphertext",
+        "encrypted_dek",
+        "iv",
+        "auth_tag",
+        "dek_iv",
+        "dek_auth_tag",
+        "masked_hint",
+    ):
         val = getattr(body, field)
         if val is not None:
             setattr(entry, field, val)

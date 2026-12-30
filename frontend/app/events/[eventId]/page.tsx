@@ -3,6 +3,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AuthGuard from "../../components/AuthGuard";
+import PendingVaultConfirm, {
+  PendingVaultItem,
+} from "../../components/PendingVaultConfirm";
 import RecursiveBrief from "../../components/RecursiveBrief";
 import { apiFetch, apiUpload } from "../../lib/api";
 
@@ -287,6 +290,27 @@ function EventDetailInner() {
   const isFinalized =
     lastMsg && lastMsg.role === "ai" && lastMsg.kind === "finalized";
 
+  const pendingVaultItems: PendingVaultItem[] = [];
+  if (
+    event?.brief_json?._pending_vault &&
+    typeof event.brief_json._pending_vault === "object"
+  ) {
+    for (const [path, raw] of Object.entries(
+      event.brief_json._pending_vault as Record<string, any>
+    )) {
+      if (raw && typeof raw === "object" && !raw.confirmed) {
+        pendingVaultItems.push({
+          path,
+          question: String(raw.question || "Sensitive value"),
+          answer_type: String(raw.answer_type || "text"),
+          kind: String(raw.kind || "other"),
+          value: String(raw.value || ""),
+          confirmed: false,
+        });
+      }
+    }
+  }
+
   const chatPanel = (
     <div className="flex flex-col gap-3">
       <section className="flex flex-col gap-3">
@@ -568,6 +592,11 @@ function EventDetailInner() {
       <div className="text-xs text-gray-500">
         Recursive free-form Brief. Hover a value and click Edit to modify.
       </div>
+      <PendingVaultConfirm
+        eventId={eventId}
+        items={pendingVaultItems}
+        onDone={load}
+      />
       <RecursiveBrief
         data={event.brief_json}
         sources={event.brief_sources}
