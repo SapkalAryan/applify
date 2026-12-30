@@ -386,25 +386,13 @@ async def reopen_chat(
 ):
     event = await _get_owned_event(event_id, user, session)
 
-    result = await session.execute(
-        select(ChatMessage)
-        .where(ChatMessage.event_id == event_id)
-        .order_by(ChatMessage.order_index.asc())
-    )
-    messages = list(result.scalars().all())
-
-    if not messages or not (messages[-1].role == "ai" and messages[-1].kind == "finalized"):
-        return {"reopened": False, "message": "Chat is not finalized"}
-
-    # Always create a fresh AI question card asking how the user wants to refine,
-    # so the chat visibly reopens and waits for user input/guidance.
     order = await _next_order(session, event_id)
     reopen_msg = ChatMessage(
         event_id=event_id,
         user_id=user.id,
         role="ai",
         kind="question",
-        content="Chat reopened. What would you like to update or add? You can also use the guide prompt below.",
+        content="Chat reopened. Tell me what to update or add, or type below to guide me.",
         field_path=None,
         options=[],
         answered=False,
