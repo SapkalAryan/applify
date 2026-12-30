@@ -27,51 +27,50 @@
 - ✅ M2.3 Signup flow: email, password, APIN, recovery key display
 - ✅ M2.4 Login/logout, route guard
 - ✅ M2.5 Profile v1: change password and change APIN via email 2FA
-- ✅ M2.6 Multi-user isolation across all tables and queries; extraction retry on Gemini 503; subpage filter tightened; frontend state cleared on logout/login
+- ✅ M2.6 Multi-user isolation; extraction retry on Gemini 503; frontend state reset
 
 ## Phase 3 — Question-Card Stream, Brief Sync, Credential Profiles (✅ DONE)
-- ✅ M3.1 `ChatMessage` table (`role`: ai | user_guide, `kind`, `field_path`, `answered`, `answer`, `edited_at`)
-- ✅ M3.2 One-question-at-a-time gap-analysis generator with skip and send button
-- ✅ M3.3 Answer merge policy: `field_path` write to `brief_json`, provenance in `brief_sources`, sensitive detection
-- ✅ M3.4 `CredentialProfile` table + ciphertext-only CRUD endpoints
-- ✅ M3.5 Question-card generator pulls matching Credential Profiles as masked options; vault-ref merge
-- ✅ M3.6 Split-second highlight + `Answered` tag on selection
-- ✅ M3.7 Context builder: `brief_json` + last 10 messages
-- ✅ M3.8 QuestionCard component (`Applify` label, options, free text, image button, edit control)
-- ✅ M3.9 UserPromptCard component (user accent color, `{User Name}` label)
-- ✅ M3.10 BriefPanel recursive renderer with masked vault refs + unmask on APIN
-- ✅ M3.11 Manual Brief edit writes to `brief_json` + provenance
-- ✅ M3.12 Finalization announcement, read-only lock, Reopen flow
-- ✅ M3.13 Inline edit of any answered container (switch credential or free text) without touching other containers
+- ✅ M3.1 `ChatMessage` table (`role`, `kind`, `field_path`, `answered`, `answer`, `edited_at`)
+- ✅ M3.2 One-question-at-a-time generator with skip/send
+- ✅ M3.3 Answer merge policy with `field_path`, provenance, sensitive detection
+- ✅ M3.4 `CredentialProfile` table + ciphertext-only CRUD
+- ✅ M3.5 Masked credential options in chat + vault-ref merge
+- ✅ M3.6 Split-second highlight + `Answered` tag
+- ✅ M3.7 Context builder (`brief_json` + last 10 messages)
+- ✅ M3.8 QuestionCard UI (`Applify` label, options, free text, edit)
+- ✅ M3.9 UserPromptCard UI (accent color, `{User Name}`)
+- ✅ M3.10 BriefPanel recursive renderer + provenance badges
+- ✅ M3.11 Manual Brief edit write-back
+- ✅ M3.12 Finalization lock + Reopen flow
+- ✅ M3.13 Inline edit of answered containers without touching others
 
-## Phase 4 — App Shell (🚧 IN PROGRESS)
-- ✅ M4.1 App shell: nav (Home / Events / Profile), auth guard, shared `AppNav`
-- ✅ M4.2 Home timeline from `dates[]`, active only, toggle for completed/expired/archived, dynamic type filter chips, one-card-per-event layout, Quick Add
-- ✅ M4.3 Events page: list with search, dynamic type/status filters, archived toggle
-- ✅ M4.4 Event actions: inline status change, archive/unarchive, delete, open dual-panel Chat + Brief
-- ✅ M4.5 Profile v2: default email list, quiet hours, data export, delete account, injected default email options into chat
-- 🚧 M4.6 Auto-archive 5 days after expiry with notification
-- 🚧 M4.7 Locked Section in Profile: APIN gate, Credential Profiles CRUD, auto-lock on navigation, frequent-field suggestions
+## Phase 4 — App Shell (✅ DONE)
+- ✅ M4.1 Shared `AppNav` + `AuthGuard` wrapper
+- ✅ M4.2 Home Timeline: one-card-per-event, dynamic type chips, active toggle, Quick Add, 2-line right side, archive/delete
+- ✅ M4.3 Events page: search, dynamic type/status filters, archived toggle
+- ✅ M4.4 Event actions: inline status change, archive/unarchive, delete, dual-panel open
+- ✅ M4.5 Profile v2: default email list, quiet hours, export, delete account, email options injected into chat
+- ✅ M4.6 Auto-archive 5 days after expiry
+- ✅ M4.7 Locked Section: APIN gate, Credential Profiles CRUD, auto-lock on navigation
 
-## Phase 5 — Chat Images & Vision (⬜ PENDING)
-- ⬜ M5.1 `Attachment` table + R2 integration
-- ⬜ M5.2 Paste (`Ctrl+V`) and device picker in ChatPanel
-- ⬜ M5.3 Vision extraction into `brief_json` with confidence rules
-- ⬜ M5.4 Sensitive detection → confirm → Vault route
-- ⬜ M5.5 Vision context policy: keep image for current turn + one follow-up
+## Phase 5 — Chat Images & Vision (✅ DONE)
+- ✅ M5.1 `Attachment` table + local/R2 storage service
+- ✅ M5.2 Image paste (`Ctrl+V`) and picker in ChatPanel + thumbnails on answered cards
+- ✅ M5.3 Vision extraction into `brief_json` with confidence rules
+- ✅ M5.4 Sensitive detection from image → `_pending_vault` confirmation
+- ✅ M5.5 Vision context handling and empty-answer image send
 
-## Phase 6 — Vault Encryption (⬜ PENDING)
+## Phase 6 — Vault Encryption (🚧 NEXT)
 - ⬜ M6.1 `VaultEntry` table + ciphertext-only endpoints
 - ⬜ M6.2 Client crypto layer: PBKDF2-SHA-256 (600k) → KEK → per-entry DEK → AES-256-GCM
-- ⬜ M6.3 Masking helper (`acd******00`)
-- ⬜ M6.4 Unmask dialog: APIN prompt, auto-lock on navigation
-- ⬜ M6.5 Credential capture flow from chat/vision → confirm → encrypt → store → Brief masked hint
-- ⬜ M6.6 APIN change: client re-encrypts all vault + credential profile entries
+- ⬜ M6.3 Masking helper (`acd******00`) + Unmask dialog (APIN prompt, auto-lock on navigation)
+- ⬜ M6.4 Sensitive confirmation flow from chat/vision → confirm → encrypt → VaultEntry store
+- ⬜ M6.5 APIN change: client re-encrypts all vault + credential profile entries
 
 ## Phase 7 — Notifications & Scheduler (⬜ PENDING)
 - ⬜ M7.1 `Reminder` + `PushSubscription` tables, scheduler loop
-- ⬜ M7.2 Web Push via VAPID; service worker; permission prompt on Home
-- ⬜ M7.3 Triggers: deadline < 3d (`todo`), follow-up 7d (`applied`), start < 1d, archive notice
+- ⬜ M7.2 Web Push via VAPID; service worker; permission prompt
+- ⬜ M7.3 Triggers: deadline < 3d, follow-up 7d, start < 1d, archive notice
 - ⬜ M7.4 Notification deep link → opens event
 
 ## Phase 8 — Deployment & Hardening (⬜ PENDING)
@@ -85,11 +84,11 @@
 - B: APIN set at account creation; changeable via email 2FA
 - C: Context = `brief_json` + last 10 messages
 - D: Auto-write high-confidence, ask low-confidence/sensitive
-- E: Images stored in Cloudflare R2
+- E: Images stored in Cloudflare R2 (local fallback for dev)
 - F: Chat open until status completed/expired; Reopen button
-- G: Home shows active only; toggle for completed/expired
-- H: Manual delete + archive; auto-archive 5 days after expiry with notification
-- I: Credential Profiles in locked Profile section; masked in chat options; split-second highlight + `Answered` tag; masked in Brief with unmask on APIN
-- J: Question-card stream (no speech bubbles); user guide prompts in accent-colored container labeled with user name; inline edit of any answered container (switch credential or free text); sending a user prompt reopens finalized chat
-- K: Credential kinds fixed set (email, password, username, phone, api_key, custom) with custom fallback; user can skip missing details; app suggests frequent fields per user
+- G: Home shows active only; toggle for completed/expired/archived
+- H: Manual delete + archive; auto-archive 5 days after expiry
+- I: Credential Profiles in locked Profile section; masked in chat options; split-second highlight + `Answered`; masked in Brief with unmask on APIN
+- J: Question-card stream; user guide prompts accented + user name; inline edit of answered containers; user prompt reopens finalized chat
+- K: Credential kinds fixed set with custom fallback; frequent-field suggestions
 - L: Auto-lock on navigation only
