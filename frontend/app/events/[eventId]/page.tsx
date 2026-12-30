@@ -1,10 +1,69 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AuthGuard from "../../components/AuthGuard";
 import RecursiveBrief from "../../components/RecursiveBrief";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, apiUpload } from "../../lib/api";
+
+const AttachmentThumb = memo(function AttachmentThumb({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const token = localStorage.getItem("applify_token");
+        const apiBase =
+          process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+        const res = await fetch(`${apiBase}/attachments/${id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+        const url = URL.createObjectURL(blob);
+        objectUrlRef.current = url;
+        if (!cancelled) setSrc(url);
+      } catch {
+        // ignore
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  if (!src) {
+    return (
+      <span className="text-[10px] text-gray-500 border px-2 py-1 rounded">
+        attachment
+      </span>
+    );
+  }
+
+  return (
+    <a href={src} target="_blank" rel="noreferrer">
+      <img
+        src={src}
+        alt="attachment"
+        className="h-14 w-14 object-cover rounded border border-gray-300"
+      />
+    </a>
+  );
+});
 
 function EventDetailInner() {
   const params = useParams();
@@ -20,6 +79,12 @@ function EventDetailInner() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [tab, setTab] = useState<"chat" | "brief">("chat");
+  const [pendingImage, setPendingImage] = useState<{
+    id: string;
+    url: string;
+    preview: string;
+  } | null>(null);
+  const [uploading, setUploading] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   async function load() {
@@ -47,6 +112,38 @@ function EventDetailInner() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  async function uploadImage(file: File) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setError("Only PNG, JPEG, WebP images are supported");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image too large (max 5 MB)");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    try {
+      const res = await apiUpload<{ id: string; url: string }>(
+        `/events/${eventId}/attachments`,
+        file
+      );
+      const reader = new FileReader();
+      reader.onload = () => {
+        setPendingImage({
+          id: res.id,
+          url: res.url,
+          preview: String(reader.result),
+        });
+      };
+      reader.readAsDataURL(file);
+    } catch (e: any) {
+      setError(e.message || "upload failed");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function answer(
     msgId: string,
     value: string,
@@ -65,6 +162,9 @@ function EventDetailInner() {
               ...m,
               answered: true,
               answer: { type, value, credential_id: credentialId ?? null },
+              attachments: pendingImage
+                ? [...(m.attachments || []), { id: pendingImage.id }]
+                : m.attachments,
             }
           : m
       )
@@ -78,10 +178,12 @@ function EventDetailInner() {
           answer_type: type,
           value,
           credential_id: credentialId ?? null,
+          attachment_ids: pendingImage ? [pendingImage.id] : [],
         }),
       });
       setEditingId(null);
       setEditValue("");
+      setPendingImage(null);
       await load();
     } catch (e: any) {
       setError(e.message || "failed to answer");
@@ -199,6 +301,17 @@ function EventDetailInner() {
           return (
             <div
               key={m.id}
+              onPaste={(e) => {
+                if (!isQuestion || m.answered) return;
+                const items = e.clipboardData?.items || [];
+                for (const item of items) {
+                  if (item.type.startsWith("image/")) {
+                    e.preventDefault();
+                    const file = item.getAsFile();
+                    if (file) uploadImage(file);
+                  }
+                }
+              }}
               className={`border p-3 rounded transition-colors duration-200 ${
                 m.role === "user_guide"
                   ? "bg-indigo-50 border-indigo-300"
@@ -254,6 +367,40 @@ function EventDetailInner() {
                     </div>
                   )}
 
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+                    <label className="text-xs border border-gray-400 px-2 py-1 rounded cursor-pointer bg-white hover:bg-gray-100">
+                      {uploading ? "Uploading..." : "Attach image"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) uploadImage(file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <span className="text-[11px] text-gray-500">
+                      or paste (Ctrl+V)
+                    </span>
+                    {pendingImage && (
+                      <div className="flex items-center gap-2">
+                        <img
+                          src={pendingImage.preview}
+                          alt="attached"
+                          className="h-12 w-12 object-cover rounded border"
+                        />
+                        <button
+                          className="text-xs text-red-600"
+                          onClick={() => setPendingImage(null)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex gap-2 items-center">
                     <input
                       className="border p-2 rounded text-sm flex-1"
@@ -265,6 +412,16 @@ function EventDetailInner() {
                           ? (e) => setEditValue(e.target.value)
                           : undefined
                       }
+                      onPaste={(e) => {
+                        const items = e.clipboardData?.items || [];
+                        for (const item of items) {
+                          if (item.type.startsWith("image/")) {
+                            e.preventDefault();
+                            const file = item.getAsFile();
+                            if (file) uploadImage(file);
+                          }
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           const val = isEditing
@@ -307,6 +464,7 @@ function EventDetailInner() {
                         onClick={() => {
                           setEditingId(null);
                           setEditValue("");
+                          setPendingImage(null);
                         }}
                       >
                         Cancel
@@ -317,34 +475,47 @@ function EventDetailInner() {
               )}
 
               {m.answered && !isEditing && (
-                <div className="text-sm mt-2 flex items-center justify-between gap-2">
-                  <span
-                    className={`${
-                      m.answer?.type === "skipped"
-                        ? "text-gray-500"
-                        : "text-emerald-700 font-medium"
-                    }`}
-                  >
-                    {m.answer?.type === "skipped"
-                      ? "Skipped"
-                      : `Answered: ${m.answer?.value ?? ""}`}
-                  </span>
-                  {isQuestion && (
-                    <button
-                      disabled={busy}
-                      className="border px-2 py-0.5 rounded text-xs"
-                      onClick={() => {
-                        setEditingId(m.id);
-                        setEditValue(
-                          m.answer?.type === "text" ||
-                            m.answer?.type === "option"
-                            ? String(m.answer?.value ?? "")
-                            : ""
-                        );
-                      }}
+                <div className="text-sm mt-2 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`${
+                        m.answer?.type === "skipped"
+                          ? "text-gray-500"
+                          : "text-emerald-700 font-medium"
+                      }`}
                     >
-                      Edit
-                    </button>
+                      {m.answer?.type === "skipped"
+                        ? "Skipped"
+                        : `Answered: ${m.answer?.value ?? ""}`}
+                    </span>
+                    {isQuestion && (
+                      <button
+                        disabled={busy}
+                        className="border px-2 py-0.5 rounded text-xs"
+                        onClick={() => {
+                          setEditingId(m.id);
+                          setEditValue(
+                            m.answer?.type === "text" ||
+                              m.answer?.type === "option"
+                              ? String(m.answer?.value ?? "")
+                              : ""
+                          );
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
+
+                  {m.attachments && m.attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {m.attachments.map((att: any) => {
+                        const attId =
+                          typeof att === "string" ? att : att?.id;
+                        if (!attId) return null;
+                        return <AttachmentThumb key={attId} id={attId} />;
+                      })}
+                    </div>
                   )}
                 </div>
               )}

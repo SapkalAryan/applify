@@ -22,6 +22,7 @@ class AnswerBody(BaseModel):
     answer_type: str
     value: str
     credential_id: str | None = None
+    attachment_ids: list[str] | None = None
 
 
 class SkipBody(BaseModel):
@@ -278,7 +279,9 @@ async def _ask_next_if_needed(
 
     asked = _asked_questions(recent_messages)
     prefs = user.preferences or {}
-    default_emails = [e for e in (prefs.get("default_emails") or []) if isinstance(e, str) and e.strip()]
+    default_emails = [
+        e for e in (prefs.get("default_emails") or []) if isinstance(e, str) and e.strip()
+    ]
     context = _build_context(recent_messages)
     creds = await _credential_hints(session, user, None)
 
@@ -311,13 +314,9 @@ async def _ask_next_if_needed(
         await session.refresh(msg)
         return msg
 
-    # Normalize options: add default email options for email questions,
-    # and matching credential options as masked entries.
     q_text = (q.get("question") or "").lower()
     q_path = (q.get("field_path") or "").lower()
-    hay = f"{q_text} {q_path}"
     options = list(q.get("options") or [])
-
     cred_kind = _credential_kind_for_question(q_text, q_path)
 
     if cred_kind == "email" and default_emails:
@@ -397,9 +396,25 @@ async def reopen_chat(
     if not messages or not (messages[-1].role == "ai" and messages[-1].kind == "finalized"):
         return {"reopened": False, "message": "Chat is not finalized"}
 
-    new_msg = await _ask_next_if_needed(event, user, session, messages, "reopened")
-    return {"reopened": True, "message": _serialize(new_msg) if new_msg else None}
+    # Always create a fresh AI question card asking how the user wants to refine,
+    # so the chat visibly reopens and waits for user input/guidance.
+    order = await _next_order(session, event_id)
+    reopen_msg = ChatMessage(
+        event_id=event_id,
+        user_id=user.id,
+        role="ai",
+        kind="question",
+        content="Chat reopened. What would you like to update or add? You can also use the guide prompt below.",
+        field_path=None,
+        options=[],
+        answered=False,
+        order_index=order,
+    )
+    session.add(reopen_msg)
+    await session.commit()
+    await session.refresh(reopen_msg)
 
+    return {"reopened": True, "message": _serialize(reopen_msg)}
 
 @router.post("/answer")
 async def answer_message(
@@ -442,6 +457,9 @@ async def answer_message(
     }
     msg.answered = True
     msg.edited_at = datetime.now(timezone.utc)
+
+    if body.attachment_ids:
+        msg.attachments = [{"id": aid} for aid in body.attachment_ids]
 
     await session.commit()
     await session.refresh(msg)

@@ -11,3 +11,5 @@ playwright
 passlib[bcrypt]
 email-validator
 aiosmtplib
+boto3
+python-multipart

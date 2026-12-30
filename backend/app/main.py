@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
 from app.routers import auth, chat, credentials, events, health
+from app.routers import attachments, auth, chat, credentials, events, health
 
 
 @asynccontextmanager
@@ -31,3 +32,4 @@ app.include_router(auth.router)
 app.include_router(events.router)
 app.include_router(chat.router)
 app.include_router(credentials.router)
+app.include_router(attachments.router)
