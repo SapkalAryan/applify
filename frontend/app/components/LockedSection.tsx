@@ -5,6 +5,9 @@ import { apiFetch } from "../lib/api";
 import {
   deriveApinVerifier,
   deriveKek,
+  encryptDekWithKek,
+  encryptWithDek,
+  generateDekHex,
   randomHex,
 } from "../lib/crypto";
 
@@ -41,12 +44,10 @@ export default function LockedSection() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Add form
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState("email");
   const [value, setValue] = useState("");
 
-  // Auto-lock on navigation / unmount
   useEffect(() => {
     return () => {
       setKek(null);
@@ -106,9 +107,9 @@ export default function LockedSection() {
     setBusy(true);
     setError("");
     try {
-      // Phase 6 will replace these placeholders with real AES-GCM ciphertext.
-      // For now store a base64 payload + dummy fields so CRUD works end-to-end.
-      const enc = btoa(unescape(encodeURIComponent(value.trim())));
+      const dekHex = await generateDekHex();
+      const ct = await encryptWithDek(value.trim(), dekHex);
+      const encDek = await encryptDekWithKek(dekHex, kek);
       const masked = maskPreview(value.trim(), kind);
 
       await apiFetch("/credentials", {
@@ -116,10 +117,12 @@ export default function LockedSection() {
         body: JSON.stringify({
           label: label.trim(),
           kind,
-          ciphertext: enc,
-          encrypted_dek: kek.slice(0, 64),
-          iv: randomHex(12),
-          auth_tag: randomHex(16),
+          ciphertext: ct.ciphertext,
+          encrypted_dek: encDek.encryptedDek,
+          iv: ct.iv,
+          auth_tag: ct.authTag,
+          dek_iv: encDek.iv,
+          dek_auth_tag: encDek.authTag,
           masked_hint: masked,
         }),
       });
@@ -239,7 +242,7 @@ export default function LockedSection() {
         </select>
         <input
           className="border border-gray-400 p-2 rounded text-sm bg-white"
-          placeholder="Value (stored encrypted in Phase 6)"
+          placeholder="Value (encrypted with APIN)"
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
