@@ -248,6 +248,8 @@ function badgeLabel(source: string) {
       label: "Pending Vault",
       cls: "bg-amber-100 text-amber-800",
     },
+    vision_extracted: { label: "Vision", cls: "bg-blue-100 text-blue-800" },
+    pending_vault_confirm_vision: { label: "Pending Vault", cls: "bg-amber-100 text-amber-800" },
   };
   const entry = map[source] || { label: source, cls: "bg-gray-100 text-gray-700" };
   return (

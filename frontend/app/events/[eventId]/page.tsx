@@ -427,7 +427,9 @@ function EventDetailInner() {
                           const val = isEditing
                             ? editValue
                             : (e.target as HTMLInputElement).value;
-                          if (val.trim()) answer(m.id, val.trim(), "text");
+                          if (val.trim() || pendingImage) {
+                            answer(m.id, val.trim(), "text");
+                          }
                         }
                       }}
                     />
@@ -436,14 +438,16 @@ function EventDetailInner() {
                       className="bg-black text-white px-3 py-1 rounded text-sm disabled:opacity-50"
                       onClick={(e) => {
                         if (isEditing) {
-                          if (editValue.trim())
+                          if (editValue.trim() || pendingImage) {
                             answer(m.id, editValue.trim(), "text");
+                          }
                         } else {
                           const input = e.currentTarget
                             .previousSibling as HTMLInputElement;
-                          if (input && input.value.trim()) {
-                            answer(m.id, input.value.trim(), "text");
-                            input.value = "";
+                          const val = input?.value?.trim() || "";
+                          if (val || pendingImage) {
+                            answer(m.id, val, "text");
+                            if (input) input.value = "";
                           }
                         }
                       }}

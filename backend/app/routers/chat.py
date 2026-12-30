@@ -13,14 +13,17 @@ from app.models.event import Event
 from app.models.user import User
 from app.routers.auth import get_current_user
 from app.services.question_generator import generate_next_question
+from app.models.attachment import Attachment
+from app.services.extractor import extract_from_image
+from app.services.storage import get_bytes
 
 router = APIRouter(prefix="/events/{event_id}/chat", tags=["chat"])
 
 
 class AnswerBody(BaseModel):
     message_id: str
-    answer_type: str
-    value: str
+    answer_type: str = "text"
+    value: str = ""
     credential_id: str | None = None
     attachment_ids: list[str] | None = None
 
@@ -353,6 +356,53 @@ async def _ask_next_if_needed(
     await session.refresh(msg)
     return msg
 
+async def _process_attachment_vision(
+    event: Event,
+    session: AsyncSession,
+    attachment_ids: list[str],
+) -> list[dict]:
+    results = []
+    brief = dict(event.brief_json or {})
+    sources = dict(event.brief_sources or {})
+
+    for aid in attachment_ids:
+        att = await session.get(Attachment, aid)
+        if not att:
+            continue
+        data = get_bytes(att.storage_key)
+        if not data:
+            continue
+        vision = await extract_from_image(data, att.mime, brief)
+        for upd in vision.get("updates") or []:
+            path = upd.get("field_path")
+            val = upd.get("value")
+            sensitive = bool(upd.get("sensitive"))
+            kind = upd.get("kind") or "other"
+
+            if not path:
+                continue
+
+            if sensitive:
+                pending = brief.get("_pending_vault") or {}
+                pending[path] = {
+                    "question": "Extracted from image",
+                    "answer_type": "vision",
+                    "kind": kind,
+                    "value": str(val),
+                    "confirmed": False,
+                    "source": "vision",
+                }
+                brief["_pending_vault"] = pending
+                sources[path] = "pending_vault_confirm_vision"
+            else:
+                _set_brief_path(brief, path, val)
+                sources[path] = "vision_extracted"
+
+        results.append(vision)
+
+    event.brief_json = brief
+    event.brief_sources = sources
+    return results
 
 @router.get("")
 async def list_messages(
@@ -429,17 +479,33 @@ async def answer_message(
         if cred and cred.user_id == user.id:
             credential_mask = cred.masked_hint
 
-    display_value = _merge_answer_into_brief(
-        event,
-        msg,
-        body.value,
-        body.answer_type,
-        credential_id=body.credential_id,
-        credential_mask=credential_mask,
-    )
+    display_value = body.value
+    if body.attachment_ids:
+        vision_results = await _process_attachment_vision(
+            event, session, body.attachment_ids
+        )
+        # If no text was typed, build a short display summary from vision
+        if not display_value.strip() and vision_results:
+            extracted_names = []
+            for vr in vision_results:
+                for upd in vr.get("updates") or []:
+                    if upd.get("value"):
+                        extracted_names.append(str(upd["value"]))
+            if extracted_names:
+                display_value = ", ".join(extracted_names[:3])
+
+    if body.value.strip() or not body.attachment_ids:
+        display_value = _merge_answer_into_brief(
+            event,
+            msg,
+            body.value,
+            body.answer_type,
+            credential_id=body.credential_id,
+            credential_mask=credential_mask,
+        )
 
     msg.answer = {
-        "type": body.answer_type,
+        "type": body.answer_type if body.value.strip() else "image",
         "value": display_value,
         "credential_id": body.credential_id,
     }
