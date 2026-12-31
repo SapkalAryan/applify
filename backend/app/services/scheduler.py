@@ -134,9 +134,14 @@ async def _ensure_reminders_for_event(
         if latest.tzinfo is None:
             latest = latest.replace(tzinfo=timezone.utc)
         five_days = latest + timedelta(days=5)
-        if five_days <= now and (event.status or "").lower() in ACTIVE_STATUSES:
+
+        updated = event.updated_at or event.created_at
+        if updated and updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        recently_changed = bool(updated and (now - updated) < timedelta(hours=6))
+
+        if five_days <= now and not recently_changed and (event.status or "").lower() in ACTIVE_STATUSES:
             event.status = "archived"
-            # one-time archive notification
             add_if_new("archive_notice", now + timedelta(seconds=5))
 
 

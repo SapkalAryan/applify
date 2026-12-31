@@ -44,14 +44,24 @@ def _maybe_auto_archive_event(ev: Event) -> bool:
     status = (ev.status or "").lower()
     if status not in ("todo", "applied", "in_progress"):
         return False
+
+    from datetime import datetime, timezone, timedelta
+
+    now = datetime.now(timezone.utc)
+
+    updated = ev.updated_at
+    if updated:
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        if now - updated < timedelta(hours=6):
+            return False
+
     dates = ev.dates or []
     latest = 0
     for d in dates:
         if not isinstance(d, dict) or not d.get("datetime"):
             continue
         try:
-            from datetime import datetime
-
             dt = datetime.fromisoformat(
                 str(d["datetime"]).replace("Z", "+00:00")
             )
@@ -60,10 +70,12 @@ def _maybe_auto_archive_event(ev: Event) -> bool:
                 latest = ts
         except Exception:
             continue
+
     if latest == 0:
         return False
+
     five_days = 5 * 24 * 3600
-    if latest + five_days < __import__("time").time():
+    if latest + five_days < now.timestamp():
         ev.status = "archived"
         return True
     return False
