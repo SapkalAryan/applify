@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     smtp_start_tls: bool = True
 
     twofa_code_ttl_minutes: int = 10
+    
+    frontend_origin: str = ""
 
 
 settings = Settings()

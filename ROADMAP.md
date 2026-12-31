@@ -67,13 +67,13 @@
 - ✅ M6.4 Sensitive confirmation flow from chat/vision → confirm → encrypt → VaultEntry store, `_pending_vault` pruning
 - ✅ M6.5 APIN change: client re-encrypts all vault + credential profile entries; LockedSection uses real AES-256-GCM
 
-## Phase 7 — Notifications & Scheduler (🚧 NEXT)
-- ⬜ M7.1 `Reminder` + `PushSubscription` tables, scheduler loop
-- ⬜ M7.2 Web Push via VAPID; service worker; permission prompt
-- ⬜ M7.3 Triggers: deadline < 3d, follow-up 7d, start < 1d, archive notice
-- ⬜ M7.4 Notification deep link → opens event
+## Phase 7 — Notifications & Scheduler (✅ DONE)
+- ✅ M7.1 `Reminder` + `PushSubscription` tables, scheduler loop
+- ✅ M7.2 Web Push via VAPID; service worker; permission prompt
+- ✅ M7.3 Triggers: deadline < 3d, deadline < 1d, follow-up 7d, start < 1d, archive notice
+- ✅ M7.4 Notification deep link → opens event
 
-## Phase 8 — Deployment & Hardening (⬜ PENDING)
+## Phase 8 — Deployment & Hardening (🚧 NEXT)
 - ⬜ M8.1 Render backend + Vercel frontend, env vars, CORS
 - ⬜ M8.2 Prompt tuning with real URLs to reduce hallucinations
 - ⬜ M8.3 Error handling polish
