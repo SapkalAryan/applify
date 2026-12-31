@@ -1,7 +1,16 @@
-import asyncio
+import re
 from typing import Any
 
-from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
+import httpx
+from bs4 import BeautifulSoup
+
+try:
+    from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
+except Exception:
+    AsyncWebCrawler = None
+    BrowserConfig = None
+    CacheMode = None
+    CrawlerRunConfig = None
 
 
 SUBPAGE_KEYWORDS = (
@@ -11,7 +20,16 @@ SUBPAGE_KEYWORDS = (
 )
 
 
-async def crawl_page(url: str) -> dict[str, Any]:
+def _html_to_markdown(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "svg"]):
+        tag.decompose()
+    text = soup.get_text("\n")
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+async def _crawl_with_crawl4ai(url: str) -> dict[str, Any]:
     browser_cfg = BrowserConfig(headless=True, verbose=False)
     run_cfg = CrawlerRunConfig(
         cache_mode=CacheMode.BYPASS,
@@ -31,6 +49,34 @@ async def crawl_page(url: str) -> dict[str, Any]:
         }
 
 
+async def _crawl_with_httpx(url: str) -> dict[str, Any]:
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; ApplifyBot/1.0)"}
+    async with httpx.AsyncClient(follow_redirects=True, timeout=20.0, headers=headers) as client:
+        resp = await client.get(url)
+        resp.raise_for_status()
+        html = resp.text
+    markdown = _html_to_markdown(html)
+    links = []
+    soup = BeautifulSoup(html, "html.parser")
+    for a in soup.find_all("a", href=True):
+        href = a["href"]
+        if href.startswith("/"):
+            base = url.split("/")[0] + "//" + url.split("/")[2]
+            href = base + href
+        if href.startswith("http"):
+            links.append({"href": href})
+    return {"url": url, "markdown": markdown, "links": links}
+
+
+async def crawl_page(url: str) -> dict[str, Any]:
+    if AsyncWebCrawler is not None:
+        try:
+            return await _crawl_with_crawl4ai(url)
+        except Exception:
+            pass
+    return await _crawl_with_httpx(url)
+
+
 def filter_subpage_links(main_url: str, links: list[dict]) -> list[str]:
     scored: list[tuple[int, str]] = []
     seen: set[str] = set()
@@ -46,7 +92,6 @@ def filter_subpage_links(main_url: str, links: list[dict]) -> list[str]:
         seen.add(clean)
 
         lower = clean.lower()
-        # Exclude generic category/listing pages on big job boards
         if lower.rstrip("/").endswith(("/job", "/jobs", "/internship", "/internships")):
             continue
 
