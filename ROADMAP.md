@@ -16,7 +16,7 @@
 
 ## Phase 1 — Universal Intake & Extraction (✅ DONE)
 - ✅ M1.1 `Event` table + `POST /events`, `GET /events`, `GET /events/{id}`
-- ✅ M1.2 Crawler: Crawl4AI + Playwright + subpage filtering
+- ✅ M1.2 Crawler: Crawl4AI + subpage filtering (httpx fallback in prod)
 - ✅ M1.3 Universal extractor: free-form brief + workflow + dates
 - ✅ M1.4 Frontend test page for URL + raw text
 - ✅ M1.5 Prompt hardening: null-when-unknown, grounding, dynamic event_type
@@ -73,18 +73,24 @@
 - ✅ M7.3 Triggers: deadline < 3d, deadline < 1d, follow-up 7d, start < 1d, archive notice
 - ✅ M7.4 Notification deep link → opens event
 
-## Phase 8 — Deployment & Hardening (🚧 NEXT)
-- ⬜ M8.1 Render backend + Vercel frontend, env vars, CORS
-- ⬜ M8.2 Prompt tuning with real URLs to reduce hallucinations
-- ⬜ M8.3 Error handling polish
-- ⬜ M8.4 Full QA pass
+## Phase 8 — Deployment & Hardening (✅ DONE)
+- ✅ M8.1 Render backend + Vercel frontend, env vars, CORS
+- ✅ M8.2 Prompt tuning with real URLs + httpx crawler for Render OOM fix
+- ✅ M8.3 Error handling polish
+- ✅ M8.4 Full QA pass (Unarchive fix with 6h auto-archive guard)
+- ✅ M8.5 Autofill off on APIN/password inputs, hidden Security sections, real SMTP 2FA, default email + masked credential suggestions in chat
+
+## Phase 9 — Follow-up Security & UX (⬜ PLANNED)
+- ⬜ M9.1 Vault edit: replace value of an existing `VaultEntry` from Event Brief with APIN re-encryption
+- ⬜ M9.2 Unauthenticated forgot flows: forgot password + forgot APIN via email OTP
+- ⬜ M9.3 Signup email verification: real email OTP before account activation
 
 ## Finalized Decisions Log
 - A: Email + password auth
 - B: APIN set at account creation; changeable via email 2FA
 - C: Context = `brief_json` + last 10 messages
 - D: Auto-write high-confidence, ask low-confidence/sensitive
-- E: Images stored in Cloudflare R2 (local fallback for dev)
+- E: Images stored in Cloudflare R2 (local fallback for dev/Render)
 - F: Chat open until status completed/expired; Reopen button
 - G: Home shows active only; toggle for completed/expired/archived
 - H: Manual delete + archive; auto-archive 5 days after expiry
@@ -92,3 +98,4 @@
 - J: Question-card stream; user guide prompts accented + user name; inline edit of answered containers; user prompt reopens finalized chat
 - K: Credential kinds fixed set with custom fallback; frequent-field suggestions
 - L: Auto-lock on navigation only
+- M: APIN/password inputs disable browser autofill; real SMTP 2FA; Security sections collapsed under `<details>`
