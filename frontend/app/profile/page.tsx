@@ -358,97 +358,103 @@ function ProfileInner() {
         </button>
       </section>
 
-      <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Change password</h2>
-        <button
-          className="bg-gray-200 p-2 rounded text-sm"
-          onClick={requestPwCode}
-        >
-          1. Request email code
-        </button>
-        {pwDevCode && (
-          <p className="text-xs text-gray-700">
-            Dev code: <span className="font-mono">{pwDevCode}</span>
-          </p>
-        )}
-        <input
-          autoComplete="off" name="pw-code"
-          className="border border-gray-400 p-2 rounded"
-          placeholder="6-digit code"
-          value={pwCode}
-          onChange={(e) => setPwCode(e.target.value)}
-        />
-        <input
-          autoComplete="new-password" name="pw-new"
-          className="border border-gray-400 p-2 rounded"
-          placeholder="New password (min 8 chars)"
-          type="password"
-          value={pwNew}
-          onChange={(e) => setPwNew(e.target.value)}
-        />
-        <button
-          className="bg-black text-white p-2 rounded disabled:opacity-50"
-          onClick={submitPwChange}
-          disabled={!pwCode || !pwNew}
-        >
-          2. Change password
-        </button>
-        {pwMsg && <p className="text-sm">{pwMsg}</p>}
-      </section>
+      <details className="border border-gray-300 p-4 rounded">
+        <summary className="cursor-pointer text-lg font-semibold">
+          Security settings (password / APIN)
+        </summary>
+        <div className="mt-4 flex flex-col gap-4">
+          <section className="border border-gray-200 p-4 rounded flex flex-col gap-2">
+            <h2 className="text-base font-semibold">Change password</h2>
+            <button
+              className="bg-gray-200 p-2 rounded text-sm"
+              onClick={requestPwCode}
+            >
+              1. Request email code
+            </button>
+            <input
+              autoComplete="off"
+              name="pw-code"
+              className="border border-gray-400 p-2 rounded"
+              placeholder="6-digit code"
+              value={pwCode}
+              onChange={(e) => setPwCode(e.target.value)}
+            />
+            <input
+              autoComplete="new-password"
+              name="pw-new"
+              className="border border-gray-400 p-2 rounded"
+              placeholder="New password (min 8 chars)"
+              type="password"
+              value={pwNew}
+              onChange={(e) => setPwNew(e.target.value)}
+            />
+            <button
+              className="bg-black text-white p-2 rounded disabled:opacity-50"
+              onClick={submitPwChange}
+              disabled={!pwCode || !pwNew}
+            >
+              2. Change password
+            </button>
+            {pwMsg && <p className="text-sm">{pwMsg}</p>}
+          </section>
 
-      <section className="border border-gray-300 p-4 rounded flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Change APIN</h2>
-        <button
-          className="bg-gray-200 p-2 rounded text-sm"
-          onClick={requestPinCode}
-        >
-          1. Request email code
-        </button>
-        {pinDevCode && (
-          <p className="text-xs text-gray-700">
-            Dev code: <span className="font-mono">{pinDevCode}</span>
-          </p>
-        )}
-        <input
-          autoComplete="off" name="pin-code"
-          className="border border-gray-400 p-2 rounded"
-          placeholder="6-digit code"
-          value={pinCode}
-          onChange={(e) => setPinCode(e.target.value)}
-        />
-        <input
-          className="border border-gray-400 p-2 rounded"
-          placeholder="Current APIN"
-          type="password"
-          inputMode="numeric"
-          value={pinOld}
-          onChange={(e) => setPinOld(e.target.value.replace(/\D/g, ""))}
-        />
-        <input
-          className="border border-gray-400 p-2 rounded"
-          placeholder="New APIN (6+ digits)"
-          type="password"
-          inputMode="numeric"
-          value={pinNew}
-          onChange={(e) => setPinNew(e.target.value.replace(/\D/g, ""))}
-        />
-        <input
-          className="border border-gray-400 p-2 rounded"
-          placeholder="Confirm new APIN"
-          type="password"
-          inputMode="numeric"
-          value={pinNew2}
-          onChange={(e) => setPinNew2(e.target.value.replace(/\D/g, ""))}
-        />
-        <button
-          className="bg-black text-white p-2 rounded disabled:opacity-50"
-          onClick={submitPinChange}
-          disabled={!pinCode || !pinNew || !pinNew2 || !pinOld}
-        >
-          2. Change APIN
-        </button>
-        {pinMsg && <p className="text-sm">{pinMsg}</p>}
-      </section>
+          <section className="border border-gray-200 p-4 rounded flex flex-col gap-2">
+            <h2 className="text-base font-semibold">Change APIN</h2>
+            <button
+              className="bg-gray-200 p-2 rounded text-sm"
+              onClick={requestPinCode}
+            >
+              1. Request email code
+            </button>
+            <input
+              autoComplete="off"
+              name="pin-code"
+              className="border border-gray-400 p-2 rounded"
+              placeholder="6-digit code"
+              value={pinCode}
+              onChange={(e) => setPinCode(e.target.value)}
+            />
+            <input
+              autoComplete="off"
+              name="pin-old"
+              className="border border-gray-400 p-2 rounded"
+              placeholder="Current APIN"
+              type="password"
+              inputMode="numeric"
+              value={pinOld}
+              onChange={(e) => setPinOld(e.target.value.replace(/\D/g, ""))}
+            />
+            <input
+              autoComplete="off"
+              name="pin-new"
+              className="border border-gray-400 p-2 rounded"
+              placeholder="New APIN (6+ digits)"
+              type="password"
+              inputMode="numeric"
+              value={pinNew}
+              onChange={(e) => setPinNew(e.target.value.replace(/\D/g, ""))}
+            />
+            <input
+              autoComplete="off"
+              name="pin-new2"
+              className="border border-gray-400 p-2 rounded"
+              placeholder="Confirm new APIN"
+              type="password"
+              inputMode="numeric"
+              value={pinNew2}
+              onChange={(e) => setPinNew2(e.target.value.replace(/\D/g, ""))}
+            />
+            <button
+              className="bg-black text-white p-2 rounded disabled:opacity-50"
+              onClick={submitPinChange}
+              disabled={!pinCode || !pinNew || !pinNew2 || !pinOld}
+            >
+              2. Change APIN
+            </button>
+            {pinMsg && <p className="text-sm">{pinMsg}</p>}
+          </section>
+        </div>
+      </details>
     </main>
   );
 }
