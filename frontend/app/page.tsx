@@ -43,8 +43,6 @@ function isEffectivelyActive(ev: any): boolean {
     return false;
   }
   if (!ACTIVE_STATUSES.has(status)) return false;
-  const latest = latestMilestoneTime(ev);
-  if (latest > 0 && latest < Date.now()) return false;
   return true;
 }
 
