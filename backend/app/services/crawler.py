@@ -4,15 +4,6 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 
-try:
-    from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
-except Exception:
-    AsyncWebCrawler = None
-    BrowserConfig = None
-    CacheMode = None
-    CrawlerRunConfig = None
-
-
 SUBPAGE_KEYWORDS = (
     "schedule", "timeline", "deadline", "dates", "faq", "rules",
     "apply", "register", "eligibility", "prize", "contact", "process",
@@ -29,27 +20,7 @@ def _html_to_markdown(html: str) -> str:
     return "\n".join(ln for ln in lines if ln)
 
 
-async def _crawl_with_crawl4ai(url: str) -> dict[str, Any]:
-    browser_cfg = BrowserConfig(headless=True, verbose=False)
-    run_cfg = CrawlerRunConfig(
-        cache_mode=CacheMode.BYPASS,
-        exclude_external_links=True,
-        exclude_social_media_links=True,
-        wait_until="networkidle",
-        page_timeout=25000,
-        delay_before_return_html=2.0,
-        scan_full_page=True,
-    )
-    async with AsyncWebCrawler(config=browser_cfg) as crawler:
-        result = await crawler.arun(url=url, config=run_cfg)
-        return {
-            "url": url,
-            "markdown": result.markdown or "",
-            "links": list((result.links or {}).get("internal", [])),
-        }
-
-
-async def _crawl_with_httpx(url: str) -> dict[str, Any]:
+async def crawl_page(url: str) -> dict[str, Any]:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; ApplifyBot/1.0)"}
     async with httpx.AsyncClient(follow_redirects=True, timeout=20.0, headers=headers) as client:
         resp = await client.get(url)
@@ -66,15 +37,6 @@ async def _crawl_with_httpx(url: str) -> dict[str, Any]:
         if href.startswith("http"):
             links.append({"href": href})
     return {"url": url, "markdown": markdown, "links": links}
-
-
-async def crawl_page(url: str) -> dict[str, Any]:
-    if AsyncWebCrawler is not None:
-        try:
-            return await _crawl_with_crawl4ai(url)
-        except Exception:
-            pass
-    return await _crawl_with_httpx(url)
 
 
 def filter_subpage_links(main_url: str, links: list[dict]) -> list[str]:
