@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AuthGuard from "./components/AuthGuard";
 import { apiFetch } from "./lib/api";
+import NotificationPermission from "./components/NotificationPermission";
 
 type Milestone = {
   label: string;
@@ -212,6 +213,8 @@ export default function HomePage() {
             {showAdd ? "Close" : "+ Quick Add"}
           </button>
         </div>
+
+        <NotificationPermission />
 
         {showAdd && (
           <section className="border border-gray-300 rounded p-4 flex flex-col gap-3 bg-gray-50">

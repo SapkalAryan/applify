@@ -60,14 +60,14 @@
 - ✅ M5.4 Sensitive detection from image → `_pending_vault` confirmation
 - ✅ M5.5 Vision context handling and empty-answer image send
 
-## Phase 6 — Vault Encryption (🚧 NEXT)
-- ⬜ M6.1 `VaultEntry` table + ciphertext-only endpoints
-- ⬜ M6.2 Client crypto layer: PBKDF2-SHA-256 (600k) → KEK → per-entry DEK → AES-256-GCM
-- ⬜ M6.3 Masking helper (`acd******00`) + Unmask dialog (APIN prompt, auto-lock on navigation)
-- ⬜ M6.4 Sensitive confirmation flow from chat/vision → confirm → encrypt → VaultEntry store
-- ⬜ M6.5 APIN change: client re-encrypts all vault + credential profile entries
+## Phase 6 — Vault Encryption (✅ DONE)
+- ✅ M6.1 `VaultEntry` table + ciphertext-only endpoints
+- ✅ M6.2 Client crypto layer: PBKDF2-SHA-256 (600k) → KEK → per-entry DEK → AES-256-GCM
+- ✅ M6.3 Masking helper (`acd******00`) + Unmask dialog (APIN prompt, auto-lock on navigation)
+- ✅ M6.4 Sensitive confirmation flow from chat/vision → confirm → encrypt → VaultEntry store, `_pending_vault` pruning
+- ✅ M6.5 APIN change: client re-encrypts all vault + credential profile entries; LockedSection uses real AES-256-GCM
 
-## Phase 7 — Notifications & Scheduler (⬜ PENDING)
+## Phase 7 — Notifications & Scheduler (🚧 NEXT)
 - ⬜ M7.1 `Reminder` + `PushSubscription` tables, scheduler loop
 - ⬜ M7.2 Web Push via VAPID; service worker; permission prompt
 - ⬜ M7.3 Triggers: deadline < 3d, follow-up 7d, start < 1d, archive notice
