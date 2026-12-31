@@ -22,14 +22,34 @@ export async function apiFetch<T>(
   const token = getToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error("Network error — backend may be waking up (Render free tier). Retry in a few seconds.");
+  }
 
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `HTTP ${res.status}`);
+    let message = `HTTP ${res.status}`;
+    try {
+      const text = await res.text();
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed.detail === "string") {
+          message = parsed.detail;
+        } else if (parsed && parsed.detail) {
+          message = JSON.stringify(parsed.detail);
+        } else {
+          message = text || message;
+        }
+      } catch {
+        message = text || message;
+      }
+    } catch {}
+    throw new Error(message);
   }
   return (await res.json()) as T;
 }
