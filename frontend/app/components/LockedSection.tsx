@@ -156,6 +156,8 @@ export default function LockedSection() {
         </p>
         <div className="flex gap-2">
           <input
+            name="apin-locked"
+            autoComplete="off"
             className="border border-gray-400 p-2 rounded text-sm flex-1"
             type="password"
             inputMode="numeric"

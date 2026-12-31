@@ -111,6 +111,8 @@ export default function UnmaskDialog({ open, onClose, entry }: Props) {
               Enter your APIN to decrypt this value.
             </p>
             <input
+              name="apin-locked"
+              autoComplete="off"  
               className="border border-gray-400 p-2 rounded text-sm"
               type="password"
               inputMode="numeric"

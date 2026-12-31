@@ -141,6 +141,8 @@ export default function PendingVaultConfirm({
             {isOpen && (
               <div className="flex flex-col gap-2 border-t pt-2">
                 <input
+                  name="apin-locked"
+                  autoComplete="off"
                   className="border border-gray-400 p-2 rounded text-sm"
                   type="password"
                   inputMode="numeric"

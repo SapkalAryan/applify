@@ -372,12 +372,14 @@ function ProfileInner() {
           </p>
         )}
         <input
+          autoComplete="off" name="pw-code"
           className="border border-gray-400 p-2 rounded"
           placeholder="6-digit code"
           value={pwCode}
           onChange={(e) => setPwCode(e.target.value)}
         />
         <input
+          autoComplete="new-password" name="pw-new"
           className="border border-gray-400 p-2 rounded"
           placeholder="New password (min 8 chars)"
           type="password"
@@ -408,6 +410,7 @@ function ProfileInner() {
           </p>
         )}
         <input
+          autoComplete="off" name="pin-code"
           className="border border-gray-400 p-2 rounded"
           placeholder="6-digit code"
           value={pinCode}
