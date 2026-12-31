@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, setToken } from "../../lib/api";
+import { apiFetch, setToken } from "../lib/api";
 import {
   deriveApinVerifier,
   generateRecoveryKey,
   hashRecoveryKey,
   randomHex,
-} from "../../lib/crypto";
+} from "../lib/crypto";
 
 export default function SignupPage() {
   const router = useRouter();

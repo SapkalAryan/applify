@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { apiFetch, setToken } from "../../lib/api";
+import { apiFetch, setToken } from "../lib/api";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
